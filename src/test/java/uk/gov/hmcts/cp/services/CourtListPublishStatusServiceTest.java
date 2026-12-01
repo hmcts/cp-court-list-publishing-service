@@ -73,6 +73,7 @@ class CourtListPublishStatusServiceTest {
         entity.setFileErrorMessage("file error");
         entity.setFileUrl("https://files/" + fileId + ".pdf");
         entity.setFileId(fileId);
+        entity.setPublishCount(3);
         entity.setPublishDate(LocalDate.of(2026, 6, 9));
         when(repository.getByCourtListId(courtListId)).thenReturn(entity);
 
@@ -82,7 +83,8 @@ class CourtListPublishStatusServiceTest {
         assertThat(result.getFileErrorMessage()).isEqualTo("file error");
         assertThat(result.getPublishStatus()).isEqualTo(Status.SUCCESSFUL);
         assertThat(result.getFileStatus()).isEqualTo(Status.FAILED);
-        assertThat(result.getFileUrl()).isEqualTo("https://files/" + fileId + ".pdf");
+        assertThat(result.getFileUrl()).as("fileUrl is deprecated in the API: never populated").isNull();
+        assertThat(result.getPublishCount()).isEqualTo(3);
         assertThat(result.getFileId()).isEqualTo(fileId);
         assertThat(result.getPublishDate()).isEqualTo(LocalDate.of(2026, 6, 9));
     }

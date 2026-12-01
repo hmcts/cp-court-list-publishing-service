@@ -965,7 +965,7 @@ Content-Type: application/vnd.courtlistpublishing-service.publish.post+json
   "startDate": "2026-10-16",
   "endDate": "2026-10-16"
 }</code></pre>
-      <p><strong>Response (200)</strong> — fields of <code>CourtListPublishResponse</code>: <code>courtListId</code>, <code>courtCentreId</code>, <code>publishStatus</code>, <code>fileStatus</code>, <code>courtListType</code>, <code>lastUpdated</code>, <code>fileUrl</code>, <code>fileId</code>, <code>publishErrorMessage</code>, <code>fileErrorMessage</code>, <code>publishDate</code>.</p>
+      <p><strong>Response (200)</strong> — fields of <code>CourtListPublishResponse</code>: <code>courtListId</code>, <code>courtCentreId</code>, <code>publishStatus</code>, <code>fileStatus</code>, <code>courtListType</code>, <code>lastUpdated</code>, <code>fileId</code>, <code>publishCount</code>, <code>publishErrorMessage</code>, <code>fileErrorMessage</code>, <code>publishDate</code>. <code>publishCount</code> is the number of successful PDF generations for the list (it does not track the CaTH outcome). <code>fileUrl</code> is deprecated in the API and never populated: download the PDF with <code>GET /api/files/download/{fileId}</code>.</p>
 
       <h4>Example — crown publish request</h4>
       <p>A firm list for the week commencing Monday 8 June 2026:</p>
@@ -1238,7 +1238,7 @@ flowchart TB
         <tr><td><code>CaTHPublishingIntegrationTest</code></td><td>CaTH send and headers (via stub publisher)</td></tr>
         <tr><td><code>PdfGenerationTaskIntegrationTest</code>, <code>FileDownloadIntegrationTest</code></td><td>PDF storage and download</td></tr>
         <tr><td><code>CourtListStandardPdfContentIntegrationTest</code>, <code>CourtListOnlinePublicPdfContentIntegrationTest</code></td><td>PDF content per type</td></tr>
-        <tr><td><code>PublishCountIntegrationTest</code></td><td><code>publish_count</code> increments</td></tr>
+        <tr><td><code>PublishCountIntegrationTest</code></td><td><code>publishCount</code> in the status response increments</td></tr>
         <tr><td><code>SjpCourtListPublishControllerHttpLiveTest</code>, <code>SjpAsyncPublishAndBlobUploadIntegrationTest</code>, <code>SjpCaTHPayloadIntegrationTest</code></td><td>SJP accept, async publish, payload shape</td></tr>
         <tr><td><code>CleanupJobIntegrationTest</code></td><td>Retention cleanup (retention set to 7 days in compose)</td></tr>
         <tr><td><code>ActuatorHttpLiveTest</code></td><td>Health / info endpoints</td></tr>
