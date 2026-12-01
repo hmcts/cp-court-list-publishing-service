@@ -437,23 +437,19 @@ class CourtListPublishControllerTest {
                 ? entity.getLastUpdated().atOffset(ZoneOffset.UTC)
                 : null;
 
-        // Convert String publishStatus to Status enum
-        Status publishStatusEnum = entity.getPublishStatus();
-        Status fileStatusEnum = entity.getFileStatus();
-
-        return new CourtListPublishResponse(
-                entity.getCourtListId(),
-                entity.getCourtCentreId(),
-                publishStatusEnum,
-                fileStatusEnum,
-                entity.getCourtListType(),
-                lastUpdated,
-                entity.getFileUrl(),
-                entity.getFileId(),
-                entity.getPublishErrorMessage(),
-                entity.getFileErrorMessage(),
-                entity.getPublishDate()
-        );
+        return CourtListPublishResponse.builder()
+                .courtListId(entity.getCourtListId())
+                .courtCentreId(entity.getCourtCentreId())
+                .publishStatus(entity.getPublishStatus())
+                .fileStatus(entity.getFileStatus())
+                .courtListType(entity.getCourtListType())
+                .lastUpdated(lastUpdated)
+                .fileId(entity.getFileId())
+                .publishCount(entity.getPublishCount())
+                .publishErrorMessage(entity.getPublishErrorMessage())
+                .fileErrorMessage(entity.getFileErrorMessage())
+                .publishDate(entity.getPublishDate())
+                .build();
     }
 }
 

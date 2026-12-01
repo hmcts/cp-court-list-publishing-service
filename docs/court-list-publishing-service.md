@@ -699,7 +699,7 @@ Content-Type: application/vnd.courtlistpublishing-service.publish.post+json
 }
 ```
 
-**Response (200)** — fields of `CourtListPublishResponse`: `courtListId`, `courtCentreId`, `publishStatus`, `fileStatus`, `courtListType`, `lastUpdated`, `fileUrl`, `fileId`, `publishErrorMessage`, `fileErrorMessage`, `publishDate`.
+**Response (200)** — fields of `CourtListPublishResponse`: `courtListId`, `courtCentreId`, `publishStatus`, `fileStatus`, `courtListType`, `lastUpdated`, `fileId`, `publishCount`, `publishErrorMessage`, `fileErrorMessage`, `publishDate`. `publishCount` is the number of successful PDF generations for the list (it does not track the CaTH outcome). `fileUrl` is deprecated in the API and never populated: download the PDF with `GET /api/files/download/{fileId}`.
 
 **Example — crown publish request** (a firm list for the week commencing Monday 8 June 2026)
 
@@ -967,7 +967,7 @@ flowchart TB
 | `CaTHPublishingIntegrationTest` | CaTH send and headers (via stub publisher) |
 | `PdfGenerationTaskIntegrationTest`, `FileDownloadIntegrationTest` | PDF storage and download |
 | `CourtListStandardPdfContentIntegrationTest`, `CourtListOnlinePublicPdfContentIntegrationTest` | PDF content per type |
-| `PublishCountIntegrationTest` | `publish_count` increments |
+| `PublishCountIntegrationTest` | `publishCount` in the status response increments |
 | `SjpCourtListPublishControllerHttpLiveTest`, `SjpAsyncPublishAndBlobUploadIntegrationTest`, `SjpCaTHPayloadIntegrationTest` | SJP accept, async publish, payload shape |
 | `CleanupJobIntegrationTest` | Retention cleanup (retention set to 7 days in compose) |
 | `ActuatorHttpLiveTest` | Health / info endpoints |
