@@ -5,8 +5,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullAndEmptySource;
-import org.junit.jupiter.params.provider.ValueSource;
 import uk.gov.hmcts.cp.config.ObjectMapperConfig;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -38,7 +36,6 @@ import uk.gov.hmcts.cp.openapi.model.PublishCourtListRequest;
 import uk.gov.hmcts.cp.openapi.model.SjpListPayload;
 import uk.gov.hmcts.cp.openapi.model.SjpListType;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -56,8 +53,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CourtListPublishControllerTest {
 
     public static final MediaType CONTENT_TYPE_APPLICATION_VND_POST = new MediaType("application", "vnd.courtlistpublishing-service.publish.post+json");
-    public static final MediaType CONTENT_TYPE_CROWN_PUBLISH_POST =
-            MediaType.parseMediaType("application/vnd.courtlistpublishing-service.crown.publish.post+json");
     public static final MediaType CONTENT_TYPE_APPLICATION_VND_GET = new MediaType("application", "vnd.courtlistpublishing-service.publish.get+json");
 
     private MockMvc mockMvc;
@@ -91,25 +86,8 @@ class CourtListPublishControllerTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CourtListType.class, names = {"FINAL", "FIRM", "WARN"})
-    void publishCourtList_shouldRejectCrownListTypes_andPointToCrownMediaType(CourtListType crownListType) throws Exception {
-        CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), crownListType, false);
-
-        mockMvc.perform(post(PUBLISH_URL)
-                        .header("CJSCPPUID", "test-user-id")
-                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(status().reason(org.hamcrest.Matchers.containsString("application/vnd.courtlistpublishing-service.crown.publish.post+json")));
-
-        verify(service, never()).createOrUpdate(any(), any(), any(), any());
-        verify(courtListTaskTriggerService, never()).triggerCourtListTask(any(), any());
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = CourtListType.class, names = {"FINAL", "FIRM", "WARN"})
-    void publishCourtList_shouldPublishThroughTheCrownService_whenContentTypeIsTheCrownMediaType(CourtListType crownListType) throws Exception {
+    @EnumSource(value = CourtListType.class, names = {"FINAL", "DRAFT", "FIRM", "WARN"})
+    void publishCourtList_shouldPublishCrownListTypesThroughTheCrownService(CourtListType crownListType) throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
                 UUID.randomUUID(), LocalDate.now(), LocalDate.now(), crownListType, false);
         UUID courtListId = UUID.randomUUID();
@@ -119,10 +97,10 @@ class CourtListPublishControllerTest {
 
         mockMvc.perform(post(PUBLISH_URL)
                         .header("CJSCPPUID", "test-user-id")
-                        .contentType(CONTENT_TYPE_CROWN_PUBLISH_POST)
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
-                .andExpect(content().contentType(CONTENT_TYPE_CROWN_PUBLISH_POST))
+                .andExpect(content().contentType(CONTENT_TYPE_APPLICATION_VND_POST))
                 .andExpect(jsonPath("$.courtListId").value(courtListId.toString()))
                 .andExpect(jsonPath("$.publishStatus").value("REQUESTED"));
 
@@ -133,28 +111,28 @@ class CourtListPublishControllerTest {
     @Test
     void publishCourtList_shouldReturnTheCrownServiceRefusal() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.STANDARD, false);
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false);
         when(crownCourtListPublishService.publish(request, "test-user-id"))
                 .thenThrow(new org.springframework.web.server.ResponseStatusException(
-                        org.springframework.http.HttpStatus.BAD_REQUEST, "courtListType STANDARD cannot be published as a crown list"));
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Court centre is not a Crown court"));
 
         mockMvc.perform(post(PUBLISH_URL)
                         .header("CJSCPPUID", "test-user-id")
-                        .contentType(CONTENT_TYPE_CROWN_PUBLISH_POST)
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
-                .andExpect(status().reason(org.hamcrest.Matchers.containsString("cannot be published as a crown list")));
+                .andExpect(status().reason(org.hamcrest.Matchers.containsString("not a Crown court")));
 
         verify(service, never()).createOrUpdate(any(), any(), any(), any());
     }
 
     @Test
-    void publishCourtList_shouldRequireCjscppuid_forTheCrownMediaType() throws Exception {
+    void publishCourtList_shouldRequireCjscppuid_forCrownListTypes() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
                 UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false);
 
         mockMvc.perform(post(PUBLISH_URL)
-                        .contentType(CONTENT_TYPE_CROWN_PUBLISH_POST)
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
 
@@ -173,21 +151,6 @@ class CourtListPublishControllerTest {
                 .andExpect(status().isUnsupportedMediaType());
 
         verifyNoInteractions(crownCourtListPublishService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "application/vnd.courtlistpublishing-service.crown.publish.post+json",
-            "application/vnd.courtlistpublishing-service.crown.publish.post+json;charset=UTF-8"})
-    void isCrownPublish_shouldMatchTheCrownMediaType(String contentType) {
-        assertThat(CourtListPublishController.isCrownPublish(contentType)).isTrue();
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {"application/vnd.courtlistpublishing-service.publish.post+json", "not a media type"})
-    void isCrownPublish_shouldNotMatchOtherContentTypes(String contentType) {
-        assertThat(CourtListPublishController.isCrownPublish(contentType)).isFalse();
     }
 
     @Test

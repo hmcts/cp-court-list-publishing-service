@@ -48,6 +48,7 @@ class CrownListPdfGeneratorTest {
     @Test
     void onlyDailyAndFirmListsHaveAPdf() {
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DAILY)).isTrue();
+        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DRAFT)).isTrue();
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.FIRM)).isTrue();
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.WARNED)).isFalse();
     }
@@ -56,6 +57,8 @@ class CrownListPdfGeneratorTest {
     @CsvSource({
             "DAILY, false, CrownDailyList",
             "DAILY, true,  CrownDailyListWelsh",
+            "DRAFT, false, CrownDailyList",
+            "DRAFT, true,  CrownDailyListWelsh",
             "FIRM,  false, CrownFirmList",
             "FIRM,  true,  CrownFirmListWelsh"})
     void rendersTheListsTemplateInItsLanguageAndUploadsThePdf(CrownListType type, boolean welsh, String template)
@@ -119,7 +122,7 @@ class CrownListPdfGeneratorTest {
     }
 
     private static CrownPublishRequest request(CrownListType type) {
-        LocalDate endDate = type == CrownListType.DAILY ? MONDAY : SUNDAY;
+        LocalDate endDate = type.weekCommencing() ? SUNDAY : MONDAY;
         return new CrownPublishRequest(COURT_LIST_ID, COURT_CENTRE_ID, type, MONDAY, endDate, "user-id", "001", null);
     }
 }

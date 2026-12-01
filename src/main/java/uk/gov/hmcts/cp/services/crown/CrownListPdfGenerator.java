@@ -20,8 +20,8 @@ import java.util.UUID;
 
 /**
  * Generates the PDF of a crown court list and uploads it to blob storage as {@code {courtListId}.pdf}, as
- * {@code CourtListPublishAndPDFGenerationTask} does for the other lists. Only FINAL (daily list) and FIRM lists
- * have a template; WARN has none, so it gets no PDF.
+ * {@code CourtListPublishAndPDFGenerationTask} does for the other lists. FINAL and DRAFT (daily list) and FIRM
+ * lists have a template; WARN has none, so it gets no PDF.
  *
  * <p>The PDF is rendered from listing's daily list payload ({@code dailylistpayload}, Accept
  * {@code application/vnd.listing.search.daily.list.payload+json}), the same payload and templates as the crown
@@ -36,13 +36,14 @@ public class CrownListPdfGenerator {
     static final String IS_WELSH = "isWelsh";
     private static final Map<CrownListType, TemplateInfo> TEMPLATES = Map.of(
             CrownListType.DAILY, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
+            CrownListType.DRAFT, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"));
 
     private final CourtListDataService courtListDataService;
     private final DocumentGeneratorClient documentGeneratorClient;
     private final PdfGenerationService pdfGenerationService;
 
-    /** Whether the list type has a PDF template (FINAL and FIRM do; WARN does not). */
+    /** Whether the list type has a PDF template (FINAL, DRAFT and FIRM do; WARN does not). */
     public static boolean hasPdf(CrownListType listType) {
         return TEMPLATES.containsKey(listType);
     }

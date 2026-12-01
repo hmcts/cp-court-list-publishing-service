@@ -50,6 +50,20 @@ class CrownListDataClientTest {
     }
 
     @Test
+    void fetchesADraftListFromListingAsADraftWithStartAndEndDates() {
+        when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
+                .thenReturn(ResponseEntity.ok("{}"));
+
+        client().fetch(request(CrownListType.DRAFT, LocalDate.of(2026, 6, 9), LocalDate.of(2026, 6, 9)));
+
+        verify(restTemplate).exchange(
+                argThat((String url) -> url.contains("publishCourtListType=DRAFT")
+                        && url.contains("startDate=2026-06-09") && url.contains("endDate=2026-06-09")
+                        && !url.contains("weekCommencing")),
+                eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
     void fetchesAWeekListWithWeekCommencingDates() {
         when(restTemplate.exchange(anyString(), eq(HttpMethod.GET), any(HttpEntity.class), eq(String.class)))
                 .thenReturn(ResponseEntity.ok("{}"));

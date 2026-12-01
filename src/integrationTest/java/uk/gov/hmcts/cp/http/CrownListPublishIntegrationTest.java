@@ -23,10 +23,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
 
 /**
- * {@code POST /api/court-list-publish/publish} with Content-Type
- * {@code application/vnd.courtlistpublishing-service.crown.publish.post+json} against the running stack: the crown list is fetched from
+ * {@code POST /api/court-list-publish/publish} of a crown list (courtListType FINAL, DRAFT, FIRM or WARN; the same
+ * Content-Type as every other list) against the running stack: the crown list is fetched from
  * listing (WireMock, {@code application/vnd.listing.search.crown.list.payload+json}), turned into the CaTH PDDA
- * list and posted to CaTH (WireMock). FINAL and FIRM lists also get a PDF: rendered by the document generator
+ * list and posted to CaTH (WireMock). FINAL, DRAFT and FIRM lists also get a PDF: rendered by the document generator
  * (WireMock) from listing's daily list payload and stored in blob storage (Azurite), downloadable by court list id.
  */
 public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBase {
@@ -42,18 +42,19 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     private static final String CROWN_PUBLISH_URL =
             System.getProperty("app.baseUrl", "http://localhost:8082/courtlistpublishing-service")
                     + "/api/court-list-publish/publish";
-    private static final MediaType CROWN_POST = MediaType.parseMediaType("application/vnd.courtlistpublishing-service.crown.publish.post+json");
+    private static final MediaType PUBLISH_POST = MediaType.parseMediaType("application/vnd.courtlistpublishing-service.publish.post+json");
 
     @ParameterizedTest
     @CsvSource({
             "FINAL, 2026-06-09, 2026-06-09, CROWN_DAILY_PDDA_LIST, DailyList",
+            "DRAFT, 2026-06-09, 2026-06-09, CROWN_DAILY_PDDA_LIST, DailyList",
             "FIRM, 2026-06-08, 2026-06-14, CROWN_FIRM_PDDA_LIST, FirmList",
             "WARN, 2026-06-08, 2026-06-14, CROWN_ADVANCE_PDDA_LIST, WarnedList"})
     void publishesTheCrownListToCaTH(String courtListType, String startDate, String endDate,
                                      String cathListType, String rootElement) throws Exception {
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, courtListType, startDate, endDate);
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getHeaders().getContentType()).isEqualTo(CROWN_POST);
+        assertThat(response.getHeaders().getContentType()).isEqualTo(PUBLISH_POST);
         UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
 
         waitForTaskCompletion(courtListId, TASK_TIMEOUT_MS);
@@ -75,6 +76,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @ParameterizedTest
     @CsvSource({
             "FINAL, 2026-06-09, 2026-06-09, CrownDailyList",
+            "DRAFT, 2026-06-09, 2026-06-09, CrownDailyList",
             "FIRM, 2026-06-08, 2026-06-14, CrownFirmList"})
     void storesThePdfOfADailyOrFirmList(String courtListType, String startDate, String endDate, String template)
             throws Exception {
@@ -157,20 +159,8 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     }
 
     @Test
-    void rejectsAListTypeThatIsNotACrownList() {
-        assertThatThrownBy(() -> post(CROWN_COURT_CENTRE_ID, "STANDARD", "2026-06-09", "2026-06-09"))
-                .isInstanceOf(HttpClientErrorException.BadRequest.class);
-    }
-
-    @Test
     void rejectsAWeekListThatDoesNotStartOnAMonday() {
         assertThatThrownBy(() -> post(CROWN_COURT_CENTRE_ID, "FIRM", "2026-06-09", "2026-06-14"))
-                .isInstanceOf(HttpClientErrorException.BadRequest.class);
-    }
-
-    @Test
-    void theMagistratesMediaTypeRefusesCrownLists() {
-        assertThatThrownBy(() -> postPublishRequest(createPublishRequestJson(CROWN_COURT_CENTRE_ID, "FINAL")))
                 .isInstanceOf(HttpClientErrorException.BadRequest.class);
     }
 
@@ -179,7 +169,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             {"courtCentreId": "%s", "courtListType": "%s", "startDate": "%s", "endDate": "%s"}
             """.formatted(courtCentreId, courtListType, startDate, endDate);
         HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(CROWN_POST);
+        headers.setContentType(PUBLISH_POST);
         headers.set(CJSCPPUID_HEADER, INTEGRATION_TEST_USER_ID);
         return http.exchange(CROWN_PUBLISH_URL, HttpMethod.POST, new HttpEntity<>(json, headers), String.class);
     }

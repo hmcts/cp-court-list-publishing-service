@@ -68,6 +68,7 @@ class CrownListCaTHPublisherTest {
     @ParameterizedTest
     @CsvSource({
             "DAILY, 2026-06-09, 2026-06-09, CROWN_DAILY_PDDA_LIST, DailyList, 2026-06-09T23:59:00Z",
+            "DRAFT, 2026-06-09, 2026-06-09, CROWN_DAILY_PDDA_LIST, DailyList, 2026-06-09T23:59:00Z",
             "FIRM, 2026-06-08, 2026-06-14, CROWN_FIRM_PDDA_LIST, FirmList, 2026-06-14T23:59:00Z",
             "WARNED, 2026-06-08, 2026-06-14, CROWN_ADVANCE_PDDA_LIST, WarnedList, 2026-06-14T23:59:00Z"})
     void publishesTheValidatedListToCaTH(CrownListType type, LocalDate startDate, LocalDate endDate,

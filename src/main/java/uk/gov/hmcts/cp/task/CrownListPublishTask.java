@@ -30,8 +30,8 @@ import static uk.gov.hmcts.cp.taskmanager.domain.ExecutionInfo.executionInfo;
 import static uk.gov.hmcts.cp.taskmanager.domain.ExecutionStatus.COMPLETED;
 
 /**
- * Publishes one crown court list to CaTH and records the outcome as the row's publish status. Then, for FINAL and
- * FIRM lists, generates the list's PDF and uploads it to blob storage ({@link CrownListPdfGenerator}), recording
+ * Publishes one crown court list to CaTH and records the outcome as the row's publish status. Then, for FINAL, DRAFT
+ * and FIRM lists, generates the list's PDF and uploads it to blob storage ({@link CrownListPdfGenerator}), recording
  * the outcome as the row's file status, as {@link CourtListPublishAndPDFGenerationTask} does. The two steps are
  * independent: a failed or disabled CaTH publish does not stop the PDF. WARN lists have no PDF template, so their
  * file status is not changed; nor is it when blob storage is switched off ({@code azure.storage.enabled=false}).
@@ -141,7 +141,7 @@ public class CrownListPublishTask implements ExecutableTask {
         }
     }
 
-    /** Generates and uploads the list's PDF (FINAL and FIRM only) and records the outcome as the file status. */
+    /** Generates and uploads the list's PDF (FINAL, DRAFT and FIRM only) and records the outcome as the file status. */
     private void generatePdf(CrownPublishRequest request) {
         if (!CrownListPdfGenerator.hasPdf(request.listType())) {
             return;

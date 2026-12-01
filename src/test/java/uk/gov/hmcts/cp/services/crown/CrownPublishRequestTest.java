@@ -18,6 +18,7 @@ class CrownPublishRequestTest {
     @ParameterizedTest
     @CsvSource({
             "DAILY, 2026-06-10, 2026-06-10",
+            "DRAFT, 2026-06-10, 2026-06-10",
             "FIRM, 2026-06-08, 2026-06-14",
             "FIRM, 2026-06-08, 2026-06-12",
             "WARNED, 2026-06-08, 2026-06-08"})
@@ -28,6 +29,7 @@ class CrownPublishRequestTest {
     @ParameterizedTest
     @CsvSource({
             "DAILY, 2026-06-10, 2026-06-11, must be equal",
+            "DRAFT, 2026-06-10, 2026-06-11, must be equal",
             "FIRM, 2026-06-09, 2026-06-14, must be a Monday",
             "WARNED, 2026-06-14, 2026-06-14, must be a Monday",
             "FIRM, 2026-06-08, 2026-06-15, at most 7 days",

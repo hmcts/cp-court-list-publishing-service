@@ -52,7 +52,7 @@ class CrownCourtListPublishServiceTest {
     private CrownCourtListPublishService service;
 
     @ParameterizedTest
-    @CsvSource({"FINAL, 2026-06-10, 2026-06-10", "FIRM, 2026-06-08, 2026-06-14", "WARN, 2026-06-08, 2026-06-12"})
+    @CsvSource({"FINAL, 2026-06-10, 2026-06-10", "DRAFT, 2026-06-10, 2026-06-10", "FIRM, 2026-06-08, 2026-06-14", "WARN, 2026-06-08, 2026-06-12"})
     void recordsThePublishAndQueuesTheTask(CourtListType courtListType, LocalDate startDate, LocalDate endDate) {
         UUID courtListId = UUID.randomUUID();
         crownCourt();
@@ -94,14 +94,14 @@ class CrownCourtListPublishServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CourtListType.class, names = {"FINAL", "FIRM", "WARN"}, mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = CourtListType.class, names = {"FINAL", "DRAFT", "FIRM", "WARN"}, mode = EnumSource.Mode.EXCLUDE)
     void rejectsListTypesThatAreNotCrownLists(CourtListType courtListType) {
         assertStatus(() -> service.publish(request(courtListType, MONDAY, MONDAY), USER_ID), HttpStatus.BAD_REQUEST);
         verifyNothingRecorded();
     }
 
     @ParameterizedTest
-    @CsvSource({"FINAL, 2026-06-08, 2026-06-09", "FIRM, 2026-06-09, 2026-06-14", "FIRM, 2026-06-08, 2026-06-15", "WARN, 2026-06-14, 2026-06-08"})
+    @CsvSource({"FINAL, 2026-06-08, 2026-06-09", "DRAFT, 2026-06-08, 2026-06-09", "FIRM, 2026-06-09, 2026-06-14", "FIRM, 2026-06-08, 2026-06-15", "WARN, 2026-06-14, 2026-06-08"})
     void rejectsInvalidDates(CourtListType courtListType, LocalDate startDate, LocalDate endDate) {
         assertStatus(() -> service.publish(request(courtListType, startDate, endDate), USER_ID), HttpStatus.BAD_REQUEST);
         verifyNoInteractions(referenceDataService);

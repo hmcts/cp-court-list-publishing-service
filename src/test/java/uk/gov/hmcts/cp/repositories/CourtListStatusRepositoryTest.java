@@ -565,11 +565,11 @@ class CourtListStatusRepositoryTest {
         assertThat(foundEntities).isEmpty();
     }
 
-    // --- crown list rows (V1004 and the crown publish's row lock) ---
+    // --- crown list rows (V1004, V1005 and the crown publish's row lock) ---
 
     @Test
     void crownListRowsMayHaveNoFileStatus() {
-        for (CourtListType crownType : List.of(CourtListType.FINAL, CourtListType.FIRM, CourtListType.WARN)) {
+        for (CourtListType crownType : List.of(CourtListType.FINAL, CourtListType.DRAFT, CourtListType.FIRM, CourtListType.WARN)) {
             CourtListStatusEntity row = new CourtListStatusEntity(UUID.randomUUID(), UUID.randomUUID(),
                     Status.REQUESTED, null, crownType, Instant.now());
             row.setPublishDate(LocalDate.of(2026, 6, 8));

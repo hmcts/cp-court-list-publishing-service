@@ -8,11 +8,14 @@ import java.util.Optional;
 
 /**
  * The crown court lists published to CaTH as PDDA lists (schemas in {@code hmcts/pip-data-management}), and the
- * Common Platform list each is built from.
+ * Common Platform list each is built from. A DRAFT list is published exactly as the FINAL daily list is: same CaTH
+ * list type, document, schema and PDF template. CaTH has no draft daily list, so a DRAFT and a FINAL list for the same
+ * court and day are the same CaTH publication, and the later one replaces the earlier.
  */
 public enum CrownListType {
 
     DAILY(CourtListType.FINAL, "CROWN_DAILY_PDDA_LIST", "DailyList", "DL", PublicationSchema.CROWN_DAILY_PDDA, false),
+    DRAFT(CourtListType.DRAFT, "CROWN_DAILY_PDDA_LIST", "DailyList", "DL", PublicationSchema.CROWN_DAILY_PDDA, false),
     FIRM(CourtListType.FIRM, "CROWN_FIRM_PDDA_LIST", "FirmList", "FL", PublicationSchema.CROWN_FIRM_PDDA, true),
     WARNED(CourtListType.WARN, "CROWN_ADVANCE_PDDA_LIST", "WarnedList", "WL", PublicationSchema.CROWN_ADVANCE_PDDA, true);
 

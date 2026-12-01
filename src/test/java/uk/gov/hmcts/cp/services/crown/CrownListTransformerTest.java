@@ -67,6 +67,18 @@ class CrownListTransformerTest {
         assertThatCode(() -> validator.validate(json, schema)).doesNotThrowAnyException();
     }
 
+    @Test
+    void draftListIsTheSameDocumentAsTheFinalList() throws IOException {
+        UUID courtCentreId = UUID.randomUUID();
+        CrownPublishRequest finalList = new CrownPublishRequest(COURT_LIST_ID, courtCentreId, CrownListType.DAILY,
+                TUESDAY, TUESDAY, "user-id", "325", "02920 345678");
+        CrownPublishRequest draftList = new CrownPublishRequest(COURT_LIST_ID, courtCentreId, CrownListType.DRAFT,
+                TUESDAY, TUESDAY, "user-id", "325", "02920 345678");
+
+        assertThat(transformer.transform(draftList, listingExample()).document())
+                .isEqualTo(transformer.transform(finalList, listingExample()).document());
+    }
+
     // ---- daily list ------------------------------------------------------------------------------------------
 
     @Test

@@ -162,10 +162,10 @@ class CrownListPublishTaskTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CrownListType.class, names = {"DAILY", "FIRM"})
+    @EnumSource(value = CrownListType.class, names = {"DAILY", "DRAFT", "FIRM"})
     void generatesAndUploadsThePdfOfADailyOrFirmListAfterPublishing(CrownListType type) {
-        CrownPublishRequest request = type == CrownListType.DAILY
-                ? request(type, MONDAY, MONDAY) : request(type, MONDAY, SUNDAY);
+        CrownPublishRequest request = type.weekCommencing()
+                ? request(type, MONDAY, SUNDAY) : request(type, MONDAY, MONDAY);
         when(pdfGenerator.generateAndUpload(request)).thenReturn(courtListId);
 
         ExecutionInfo result = taskWithPdf(true).execute(execution(CrownListPublishTask.jobData(request)));

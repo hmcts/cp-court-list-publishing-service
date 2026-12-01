@@ -14,9 +14,9 @@ import uk.gov.hmcts.cp.services.ReferenceDataService;
 import static uk.gov.hmcts.cp.config.AppConstant.ALERT_PATTERN;
 
 /**
- * Publishes a Crown Court list to CaTH as a PDDA list (FINAL → daily list, FIRM → firm list, WARN → advance/warned
- * list). Called by {@code CourtListPublishController.publishCourtList} for {@code POST /api/court-list-publish/publish}
- * requests sent with {@code Content-Type: application/vnd.courtlistpublishing-service.crown.publish.post+json}.
+ * Publishes a Crown Court list to CaTH as a PDDA list (FINAL and DRAFT → daily list, FIRM → firm list, WARN →
+ * advance/warned list). Called by {@code CourtListPublishController.publishCourtList} for
+ * {@code POST /api/court-list-publish/publish} requests whose courtListType is one of those.
  *
  * <p>Checks the request (list type, dates per {@link CrownPublishRequest}, and that the court centre is a Crown Court
  * with a numeric court id in reference data), records the publish as REQUESTED and queues the task that publishes it.
@@ -44,7 +44,7 @@ public class CrownCourtListPublishService {
     public CourtListPublishResponse publish(final CourtListPublishRequest request, final String userId) {
         final CrownListType listType = CrownListType.from(request.getCourtListType())
                 .orElseThrow(() -> badRequest("courtListType " + request.getCourtListType()
-                        + " cannot be published as a crown list; use FINAL, FIRM or WARN"));
+                        + " cannot be published as a crown list; use FINAL, DRAFT, FIRM or WARN"));
         try {
             CrownPublishRequest.validateDates(listType, request.getStartDate(), request.getEndDate());
         } catch (IllegalArgumentException e) {
