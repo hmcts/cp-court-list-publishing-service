@@ -66,6 +66,7 @@ public class CourtListDownloadService {
             CourtListType.ONLINE_PUBLIC, new TemplateInfo("CrownOnlinePublicCourtList", "CrownOnlinePublicCourtListWelsh"),
             CourtListType.ALPHABETICAL,  new TemplateInfo("CourtList",           "CourtListEnglishWelsh"),
             CourtListType.FIRM,          new TemplateInfo("CrownFirmList",              "CrownFirmListWelsh"),
+            CourtListType.WARN,          new TemplateInfo("CrownAdvanceList",           "CrownAdvanceListWelsh"),
             CourtListType.USHERS_CROWN,  new TemplateInfo("UshersCrownList",            "UshersCrownList")
     );
 

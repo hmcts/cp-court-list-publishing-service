@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -45,12 +46,12 @@ class CrownListPdfGeneratorTest {
     @InjectMocks
     private CrownListPdfGenerator generator;
 
-    @Test
-    void everyCrownListHasAPdf() {
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DAILY)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DRAFT)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.FIRM)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.WARNED)).isTrue();
+    // the task renders a PDF for every crown list, so a new list type must come with its templates
+    @ParameterizedTest
+    @EnumSource(CrownListType.class)
+    void everyCrownListTypeHasATemplateInBothLanguages(CrownListType type) {
+        assertThat(CrownListPdfGenerator.templateName(type, false)).isNotBlank();
+        assertThat(CrownListPdfGenerator.templateName(type, true)).isNotBlank();
     }
 
     @ParameterizedTest
@@ -62,7 +63,7 @@ class CrownListPdfGeneratorTest {
             "FIRM,  false, CrownFirmList",
             "FIRM,  true,  CrownFirmListWelsh",
             "WARNED, false, CrownAdvanceList",
-            "WARNED, true,  CrownAdvanceList"})
+            "WARNED, true,  CrownAdvanceListWelsh"})
     void rendersTheListsTemplateInItsLanguageAndUploadsThePdf(CrownListType type, boolean welsh, String template)
             throws IOException {
         CrownPublishRequest request = request(type);

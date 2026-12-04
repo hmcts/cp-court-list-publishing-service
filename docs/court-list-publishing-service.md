@@ -133,7 +133,7 @@ flowchart TB
 | `DRAFT` | Crown Court daily list (draft) | ✅ `CROWN_DAILY_PDDA_LIST` (same as `FINAL`) | ✅ `CrownDailyList` | ✅ (Crown) | PDF |
 | `FINAL` | Crown Court daily list | ✅ `CROWN_DAILY_PDDA_LIST` | ✅ `CrownDailyList` | ✅ (Crown) | PDF |
 | `FIRM` | Crown Court firm (week-commencing) list | ✅ `CROWN_FIRM_PDDA_LIST` | ✅ `CrownFirmList` | ✅ (Crown) | PDF |
-| `WARN` | Crown Court warned / advance (week-commencing) list | ✅ `CROWN_ADVANCE_PDDA_LIST` | CrownAdvanceList (English only) | — | — |
+| `WARN` | Crown Court warned / advance (week-commencing) list | ✅ `CROWN_ADVANCE_PDDA_LIST` | ✅ `CrownAdvanceList` | ✅ (Crown) | PDF |
 | `SJP_*` (8 variants) | Public / press, national | ✅ | — (no file) | — | — |
 
 > **Business rule:** only `STANDARD` and `ONLINE_PUBLIC` have a CaTH mapping and a stored-PDF template on the standard publish endpoint. Publishing another list type through it records the publish as **FAILED** ("Unsupported court list type") and the file as **FAILED** ("No PDF template").
@@ -155,7 +155,7 @@ flowchart TB
 | BR-9 | Prison lists can only be downloaded through the dedicated prison endpoint, by prison-list roles. |
 | BR-10 | Data (status records, PDFs, CaTH payload copies) older than the retention period (default 90 days) is deleted by the cleanup job. |
 | BR-11 | Text that the Azure Web Application Firewall would block (by default `..\` and `../`) is stripped from published content, so a legitimate list is not rejected at the gateway. |
-| BR-12 | Crown Court lists go to CaTH as PDDA lists through `/api/court-list-publish/publish`: `FINAL` and `DRAFT` → daily list, `FIRM` → firm list, `WARN` → advance (warned) list. `DRAFT` is published exactly as `FINAL`, from the same data; CaTH has no draft daily list, so a `DRAFT` and a `FINAL` for the same court and day replace each other there. The court centre must be a Crown Court with a numeric court id in reference data. Every crown list also gets a stored PDF (`CrownDailyList` for `FINAL`/`DRAFT`, `CrownFirmList` for `FIRM`, `CrownAdvanceList` for `WARN`; Welsh variants when listing's payload says `isWelsh`, except `WARN`, whose template has none), as on the standard flow. |
+| BR-12 | Crown Court lists go to CaTH as PDDA lists through `/api/court-list-publish/publish`: `FINAL` and `DRAFT` → daily list, `FIRM` → firm list, `WARN` → advance (warned) list. `DRAFT` is published exactly as `FINAL`, from the same data; CaTH has no draft daily list, so a `DRAFT` and a `FINAL` for the same court and day replace each other there. The court centre must be a Crown Court with a numeric court id in reference data. Every crown list also gets a stored PDF (`CrownDailyList` for `FINAL`/`DRAFT`, `CrownFirmList` for `FIRM`, `CrownAdvanceList` for `WARN`; Welsh variants when listing's payload says `isWelsh`), as on the standard flow. |
 | BR-13 | A crown `FINAL` or `DRAFT` list covers one day (start date = end date). A `FIRM` or `WARN` list is a week-commencing list: it starts on a **Monday** and covers at most **7 days**. The tracking record is keyed on the start date. |
 | BR-14 | Only one publish of a crown list (court centre + list type + start date) runs at a time. A request while one is in progress is refused with `400` ("already in progress"); a publish left `REQUESTED` longer than `crown.publish.in-progress-timeout` (default 15 minutes) is treated as abandoned. |
 | BR-15 | Crown lists never publish restricted data: hearings, defendants, offences and parties marked `restrictFromCourtList`, hearings whose parties are all restricted, and parties with no name, are left out. Crown lists are sent with sensitivity `PUBLIC` and displayed until 23:59 UTC on the list's last day. |
@@ -549,6 +549,7 @@ flowchart TD
 |---|---|---|
 | `DRAFT`, `FINAL` | `CrownDailyList` | `CrownDailyListWelsh` |
 | `FIRM` | `CrownFirmList` | `CrownFirmListWelsh` |
+| `WARN` | `CrownAdvanceList` | `CrownAdvanceListWelsh` |
 | `ONLINE_PUBLIC` | `CrownOnlinePublicCourtList` | `CrownOnlinePublicCourtListWelsh` |
 | `ALPHABETICAL` | `CourtList` | `CourtListEnglishWelsh` |
 | `USHERS_CROWN` | `UshersCrownList` | `UshersCrownList` |
@@ -615,7 +616,7 @@ sequenceDiagram
         TK->>DB: markFileRequested
         TK->>PG: generateAndUpload(request)
         PG->>LS: GET dailylistpayload (Accept: application/vnd.listing.search.daily.list.payload+json)
-        PG->>DG: render CrownDailyList / CrownFirmList (Welsh variant if isWelsh)
+        PG->>DG: render CrownDailyList / CrownFirmList / CrownAdvanceList (Welsh variant if isWelsh)
         PG->>BL: upload {courtListId}.pdf
         alt uploaded
             TK->>DB: markFileSuccessful(fileId)
@@ -993,7 +994,7 @@ The integration stack sets `SPRING_PROFILES_ACTIVE=integration`, `CATH_PUBLISHIN
 | T-11 | Query status with `courtCentreId` but no `publishDate` | 400 |
 | T-12 | Download `PUBLIC`/`STANDARD`/`BENCH` (magistrates') | PDF from Progression |
 | T-13 | Download `USHERS_MAGISTRATE` | Word `.docx` |
-| T-14 | Download Crown `FIRM` | Uses week-commencing dates; `CrownFirmList` template |
+| T-14 | Download Crown `FIRM` / `WARN` | Uses week-commencing dates; `CrownFirmList` / `CrownAdvanceList` template |
 | T-15 | Download with `courtListType=PRISON` | 400 — must use `/prison/download` |
 | T-16 | Download with `endDate < startDate` | 400 |
 | T-17 | Download file by unknown `fileId` | 404 |

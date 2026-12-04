@@ -143,9 +143,6 @@ public class CrownListPublishTask implements ExecutableTask {
 
     /** Generates and uploads the list's PDF and records the outcome as the file status. */
     private void generatePdf(CrownPublishRequest request) {
-        if (!CrownListPdfGenerator.hasPdf(request.listType())) {
-            return;
-        }
         UUID courtListId = request.courtListId();
         if (pdfGenerator.isEmpty()) {
             log.warn("Blob storage is disabled (AZURE_STORAGE_ENABLED=false): no PDF for {}, courtListId={}",
