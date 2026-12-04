@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -45,12 +46,12 @@ class CrownListPdfGeneratorTest {
     @InjectMocks
     private CrownListPdfGenerator generator;
 
-    @Test
-    void onlyDailyAndFirmListsHaveAPdf() {
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DAILY)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DRAFT)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.FIRM)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.WARNED)).isFalse();
+    // the task renders a PDF for every crown list, so a new list type must come with its templates
+    @ParameterizedTest
+    @EnumSource(CrownListType.class)
+    void everyCrownListTypeHasATemplateInBothLanguages(CrownListType type) {
+        assertThat(CrownListPdfGenerator.templateName(type, false)).isNotBlank();
+        assertThat(CrownListPdfGenerator.templateName(type, true)).isNotBlank();
     }
 
     @ParameterizedTest
@@ -60,7 +61,9 @@ class CrownListPdfGeneratorTest {
             "DRAFT, false, CrownDailyList",
             "DRAFT, true,  CrownDailyListWelsh",
             "FIRM,  false, CrownFirmList",
-            "FIRM,  true,  CrownFirmListWelsh"})
+            "FIRM,  true,  CrownFirmListWelsh",
+            "WARNED, false, CrownAdvanceList",
+            "WARNED, true,  CrownAdvanceListWelsh"})
     void rendersTheListsTemplateInItsLanguageAndUploadsThePdf(CrownListType type, boolean welsh, String template)
             throws IOException {
         CrownPublishRequest request = request(type);
@@ -86,14 +89,6 @@ class CrownListPdfGeneratorTest {
         generator.generateAndUpload(request(CrownListType.DAILY));
 
         verify(pdfGenerationService).uploadPdfBytes(PDF, COURT_LIST_ID);
-    }
-
-    @Test
-    void refusesAWarnedListWithoutCallingListing() {
-        assertThatThrownBy(() -> generator.generateAndUpload(request(CrownListType.WARNED)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("WARN");
-        verifyNoInteractions(courtListDataService, documentGeneratorClient, pdfGenerationService);
     }
 
     @Test

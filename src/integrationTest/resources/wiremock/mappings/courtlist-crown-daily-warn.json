@@ -1,0 +1,26 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/listing-service/query/api/rest/listing/dailylistpayload",
+    "queryParameters": {
+      "publishCourtListType": { "equalTo": "WARN" },
+      "weekCommencingStartDate": { "matches": "\\d{4}-\\d{2}-\\d{2}" },
+      "weekCommencingEndDate": { "matches": "\\d{4}-\\d{2}-\\d{2}" },
+      "startDate": { "absent": true },
+      "endDate": { "absent": true }
+    },
+    "headers": {
+      "Accept": {
+        "equalTo": "application/vnd.listing.search.daily.list.payload+json"
+      }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/vnd.listing.search.daily.list.payload+json"
+    },
+    "bodyFileName": "court-list-payload-crown-warn.json"
+  },
+  "priority": 2
+}
