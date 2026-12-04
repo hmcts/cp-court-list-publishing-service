@@ -78,7 +78,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             "FINAL, 2026-06-09, 2026-06-09, CrownDailyList",
             "DRAFT, 2026-06-09, 2026-06-09, CrownDailyList",
             "FIRM, 2026-06-08, 2026-06-14, CrownFirmList",
-            "WARN, 2026-06-08, 2026-06-14, CrownFirmList"}) // no warned list template yet: WARN uses the firm one
+            "WARN, 2026-06-08, 2026-06-14, CrownAdvanceList"})
     void storesTheListsPdf(String courtListType, String startDate, String endDate, String template)
             throws Exception {
         clearTables(); // a fresh row, so a file status left by an earlier run cannot end the wait

@@ -31,7 +31,7 @@ import static uk.gov.hmcts.cp.taskmanager.domain.ExecutionStatus.COMPLETED;
 
 /**
  * Publishes one crown court list to CaTH and records the outcome as the row's publish status. Then generates the
- * list's PDF and uploads it to blob storage ({@link CrownListPdfGenerator}; WARN with the firm list template for now),
+ * list's PDF and uploads it to blob storage ({@link CrownListPdfGenerator}),
  * recording the outcome as the row's file status, as {@link CourtListPublishAndPDFGenerationTask} does. The two steps
  * are independent: a failed or disabled CaTH publish does not stop the PDF. With blob storage switched off
  * ({@code azure.storage.enabled=false}) the file status is not changed.

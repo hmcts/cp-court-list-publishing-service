@@ -61,8 +61,8 @@ class CrownListPdfGeneratorTest {
             "DRAFT, true,  CrownDailyListWelsh",
             "FIRM,  false, CrownFirmList",
             "FIRM,  true,  CrownFirmListWelsh",
-            "WARNED, false, CrownFirmList",
-            "WARNED, true,  CrownFirmListWelsh"})
+            "WARNED, false, CrownAdvanceList",
+            "WARNED, true,  CrownAdvanceList"})
     void rendersTheListsTemplateInItsLanguageAndUploadsThePdf(CrownListType type, boolean welsh, String template)
             throws IOException {
         CrownPublishRequest request = request(type);

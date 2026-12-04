@@ -20,7 +20,7 @@ import java.util.UUID;
 /**
  * Status rows for crown list publishing, in {@code court_list_publish_status}. Only the publish status is set
  * here: a new row has no file status. {@code CrownListPublishTask} sets the file status when it makes the list's PDF
- * (FINAL, DRAFT, FIRM and WARN; WARN with the firm list template for now).
+ * (FINAL, DRAFT, FIRM and WARN).
  *
  * <p>One row stands for one list: court centre, list type and start date. One publish of a list runs at a time:
  * the row is locked while it is checked, and a request while a publish is still {@code REQUESTED} is refused.

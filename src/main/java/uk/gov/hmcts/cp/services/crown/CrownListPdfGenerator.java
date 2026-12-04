@@ -38,14 +38,14 @@ public class CrownListPdfGenerator {
             CrownListType.DAILY, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.DRAFT, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"),
-            // there is no warned list template yet, so a WARN list is rendered with the firm list template for now
-            CrownListType.WARNED, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"));
+            // the advance (warned) list template has no Welsh variant, so Welsh WARN lists use the English one
+            CrownListType.WARNED, new TemplateInfo("CrownAdvanceList", "CrownAdvanceList"));
 
     private final CourtListDataService courtListDataService;
     private final DocumentGeneratorClient documentGeneratorClient;
     private final PdfGenerationService pdfGenerationService;
 
-    /** Whether the list type has a PDF template (every crown list type has one; WARN uses the firm list template for now). */
+    /** Whether the list type has a PDF template (every crown list type has one). */
     public static boolean hasPdf(CrownListType listType) {
         return TEMPLATES.containsKey(listType);
     }

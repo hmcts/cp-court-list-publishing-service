@@ -133,7 +133,7 @@ flowchart TB
 | `DRAFT` | Crown Court daily list (draft) | ✅ `CROWN_DAILY_PDDA_LIST` (same as `FINAL`) | ✅ `CrownDailyList` | ✅ (Crown) | PDF |
 | `FINAL` | Crown Court daily list | ✅ `CROWN_DAILY_PDDA_LIST` | ✅ `CrownDailyList` | ✅ (Crown) | PDF |
 | `FIRM` | Crown Court firm (week-commencing) list | ✅ `CROWN_FIRM_PDDA_LIST` | ✅ `CrownFirmList` | ✅ (Crown) | PDF |
-| `WARN` | Crown Court warned / advance (week-commencing) list | ✅ `CROWN_ADVANCE_PDDA_LIST` | CrownFirmList (interim) | — | — |
+| `WARN` | Crown Court warned / advance (week-commencing) list | ✅ `CROWN_ADVANCE_PDDA_LIST` | CrownAdvanceList (English only) | — | — |
 | `SJP_*` (8 variants) | Public / press, national | ✅ | — (no file) | — | — |
 
 > **Business rule:** only `STANDARD` and `ONLINE_PUBLIC` have a CaTH mapping and a stored-PDF template on the standard publish endpoint. Publishing another list type through it records the publish as **FAILED** ("Unsupported court list type") and the file as **FAILED** ("No PDF template").
@@ -155,7 +155,7 @@ flowchart TB
 | BR-9 | Prison lists can only be downloaded through the dedicated prison endpoint, by prison-list roles. |
 | BR-10 | Data (status records, PDFs, CaTH payload copies) older than the retention period (default 90 days) is deleted by the cleanup job. |
 | BR-11 | Text that the Azure Web Application Firewall would block (by default `..\` and `../`) is stripped from published content, so a legitimate list is not rejected at the gateway. |
-| BR-12 | Crown Court lists go to CaTH as PDDA lists through `/api/court-list-publish/publish`: `FINAL` and `DRAFT` → daily list, `FIRM` → firm list, `WARN` → advance (warned) list. `DRAFT` is published exactly as `FINAL`, from the same data; CaTH has no draft daily list, so a `DRAFT` and a `FINAL` for the same court and day replace each other there. The court centre must be a Crown Court with a numeric court id in reference data. Every crown list also gets a stored PDF (`CrownDailyList` for `FINAL`/`DRAFT`, `CrownFirmList` for `FIRM` and, until a warned list template exists, `WARN`; Welsh variants when listing's payload says `isWelsh`), as on the standard flow. |
+| BR-12 | Crown Court lists go to CaTH as PDDA lists through `/api/court-list-publish/publish`: `FINAL` and `DRAFT` → daily list, `FIRM` → firm list, `WARN` → advance (warned) list. `DRAFT` is published exactly as `FINAL`, from the same data; CaTH has no draft daily list, so a `DRAFT` and a `FINAL` for the same court and day replace each other there. The court centre must be a Crown Court with a numeric court id in reference data. Every crown list also gets a stored PDF (`CrownDailyList` for `FINAL`/`DRAFT`, `CrownFirmList` for `FIRM`, `CrownAdvanceList` for `WARN`; Welsh variants when listing's payload says `isWelsh`, except `WARN`, whose template has none), as on the standard flow. |
 | BR-13 | A crown `FINAL` or `DRAFT` list covers one day (start date = end date). A `FIRM` or `WARN` list is a week-commencing list: it starts on a **Monday** and covers at most **7 days**. The tracking record is keyed on the start date. |
 | BR-14 | Only one publish of a crown list (court centre + list type + start date) runs at a time. A request while one is in progress is refused with `400` ("already in progress"); a publish left `REQUESTED` longer than `crown.publish.in-progress-timeout` (default 15 minutes) is treated as abandoned. |
 | BR-15 | Crown lists never publish restricted data: hearings, defendants, offences and parties marked `restrictFromCourtList`, hearings whose parties are all restricted, and parties with no name, are left out. Crown lists are sent with sensitivity `PUBLIC` and displayed until 23:59 UTC on the list's last day. |
@@ -625,7 +625,7 @@ sequenceDiagram
     end
 ```
 
-- `FINAL`, `DRAFT`, `FIRM` and `WARN` get a stored PDF (`WARN` with the firm list template for now), rendered from the same listing payload and templates as the crown court download. The PDF step is independent of the CaTH step: it runs when the CaTH publish fails or is disabled, and a PDF failure does not change the publish status. With `AZURE_STORAGE_ENABLED=false` no PDF is made and the file status is left empty.
+- `FINAL`, `DRAFT`, `FIRM` and `WARN` get a stored PDF, rendered from the same listing payload and templates as the crown court download. The PDF step is independent of the CaTH step: it runs when the CaTH publish fails or is disabled, and a PDF failure does not change the publish status. With `AZURE_STORAGE_ENABLED=false` no PDF is made and the file status is left empty.
 - `FIRM` and `WARN` are fetched with `weekCommencingStartDate` / `weekCommencingEndDate`; `FINAL` and `DRAFT` with `startDate` / `endDate`.
 - The list header and CaTH metadata use the requested dates; sittings listing returns for other days are left out (logged).
 - Unlike the standard flow, a crown publish with `CATH_PUBLISHING_ENABLED=false` is recorded as **`FAILED`** with the reason, so it does not look as if it is still running.
