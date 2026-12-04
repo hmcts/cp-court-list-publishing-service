@@ -77,8 +77,9 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @CsvSource({
             "FINAL, 2026-06-09, 2026-06-09, CrownDailyList",
             "DRAFT, 2026-06-09, 2026-06-09, CrownDailyList",
-            "FIRM, 2026-06-08, 2026-06-14, CrownFirmList"})
-    void storesThePdfOfADailyOrFirmList(String courtListType, String startDate, String endDate, String template)
+            "FIRM, 2026-06-08, 2026-06-14, CrownFirmList",
+            "WARN, 2026-06-08, 2026-06-14, CrownFirmList"}) // no warned list template yet: WARN uses the firm one
+    void storesTheListsPdf(String courtListType, String startDate, String endDate, String template)
             throws Exception {
         clearTables(); // a fresh row, so a file status left by an earlier run cannot end the wait
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, courtListType, startDate, endDate);
@@ -95,20 +96,6 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         assertThat(pdf).isNotEmpty();
         assertThat(new String(pdf, 0, 4, StandardCharsets.US_ASCII)).isEqualTo("%PDF");
         assertThat(renderRequestsFor(template)).isNotEmpty();
-    }
-
-    @Test
-    void storesNoPdfForAWarnedList() throws Exception {
-        clearTables();
-        ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "WARN", "2026-06-08", "2026-06-14");
-        UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
-
-        waitForTaskCompletion(courtListId, TASK_TIMEOUT_MS);
-
-        JsonNode status = parseResponse(getStatusRequest(courtListId));
-        assertThat(status.get("publishStatus").asText()).isEqualTo("SUCCESSFUL");
-        assertThat(status.path("fileStatus").isMissingNode() || status.path("fileStatus").isNull()).isTrue();
-        assertThatThrownBy(() -> downloadPdf(courtListId)).isInstanceOf(HttpClientErrorException.NotFound.class);
     }
 
     @Test

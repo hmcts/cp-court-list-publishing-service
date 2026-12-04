@@ -37,13 +37,15 @@ public class CrownListPdfGenerator {
     private static final Map<CrownListType, TemplateInfo> TEMPLATES = Map.of(
             CrownListType.DAILY, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.DRAFT, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
-            CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"));
+            CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"),
+            // there is no warned list template yet, so a WARN list is rendered with the firm list template for now
+            CrownListType.WARNED, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"));
 
     private final CourtListDataService courtListDataService;
     private final DocumentGeneratorClient documentGeneratorClient;
     private final PdfGenerationService pdfGenerationService;
 
-    /** Whether the list type has a PDF template (FINAL, DRAFT and FIRM do; WARN does not). */
+    /** Whether the list type has a PDF template (every crown list type has one; WARN uses the firm list template for now). */
     public static boolean hasPdf(CrownListType listType) {
         return TEMPLATES.containsKey(listType);
     }

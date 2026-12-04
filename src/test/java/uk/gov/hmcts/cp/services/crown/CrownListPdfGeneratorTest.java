@@ -46,11 +46,11 @@ class CrownListPdfGeneratorTest {
     private CrownListPdfGenerator generator;
 
     @Test
-    void onlyDailyAndFirmListsHaveAPdf() {
+    void everyCrownListHasAPdf() {
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DAILY)).isTrue();
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.DRAFT)).isTrue();
         assertThat(CrownListPdfGenerator.hasPdf(CrownListType.FIRM)).isTrue();
-        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.WARNED)).isFalse();
+        assertThat(CrownListPdfGenerator.hasPdf(CrownListType.WARNED)).isTrue();
     }
 
     @ParameterizedTest
@@ -60,7 +60,9 @@ class CrownListPdfGeneratorTest {
             "DRAFT, false, CrownDailyList",
             "DRAFT, true,  CrownDailyListWelsh",
             "FIRM,  false, CrownFirmList",
-            "FIRM,  true,  CrownFirmListWelsh"})
+            "FIRM,  true,  CrownFirmListWelsh",
+            "WARNED, false, CrownFirmList",
+            "WARNED, true,  CrownFirmListWelsh"})
     void rendersTheListsTemplateInItsLanguageAndUploadsThePdf(CrownListType type, boolean welsh, String template)
             throws IOException {
         CrownPublishRequest request = request(type);
@@ -86,14 +88,6 @@ class CrownListPdfGeneratorTest {
         generator.generateAndUpload(request(CrownListType.DAILY));
 
         verify(pdfGenerationService).uploadPdfBytes(PDF, COURT_LIST_ID);
-    }
-
-    @Test
-    void refusesAWarnedListWithoutCallingListing() {
-        assertThatThrownBy(() -> generator.generateAndUpload(request(CrownListType.WARNED)))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("WARN");
-        verifyNoInteractions(courtListDataService, documentGeneratorClient, pdfGenerationService);
     }
 
     @Test
