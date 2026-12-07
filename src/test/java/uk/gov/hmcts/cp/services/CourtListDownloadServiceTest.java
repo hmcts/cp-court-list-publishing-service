@@ -3,6 +3,8 @@ package uk.gov.hmcts.cp.services;
 import jakarta.json.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -316,6 +318,19 @@ class CourtListDownloadServiceTest {
                 CourtListType.FIRM, false, COURT_CENTRE_ID, null, START_DATE, END_DATE, CJSCPPUID, false);
 
         verify(documentGeneratorClient).generatePdf(any(JsonObject.class), eq("CrownFirmList"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, CrownAdvanceList", "true, CrownAdvanceListWelsh"})
+    void generateCrownCourtPdfUsesTheCrownAdvanceListTemplateForWarn(boolean welsh, String template) throws IOException {
+        stubCrownPayload(CourtListType.WARN, null, "{}");
+        when(documentGeneratorClient.generatePdf(any(JsonObject.class), eq(template)))
+                .thenReturn(PDF_BYTES);
+
+        service.generateCrownCourtPdf(
+                CourtListType.WARN, welsh, COURT_CENTRE_ID, null, START_DATE, END_DATE, CJSCPPUID, false);
+
+        verify(documentGeneratorClient).generatePdf(any(JsonObject.class), eq(template));
     }
 
     @Test

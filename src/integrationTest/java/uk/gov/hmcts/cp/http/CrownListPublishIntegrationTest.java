@@ -26,7 +26,7 @@ import org.springframework.web.client.HttpClientErrorException;
  * {@code POST /api/court-list-publish/publish} of a crown list (courtListType FINAL, DRAFT, FIRM or WARN; the same
  * Content-Type as every other list) against the running stack: the crown list is fetched from
  * listing (WireMock, {@code application/vnd.listing.search.crown.list.payload+json}), turned into the CaTH PDDA
- * list and posted to CaTH (WireMock). FINAL, DRAFT and FIRM lists also get a PDF: rendered by the document generator
+ * list and posted to CaTH (WireMock). Every crown list also gets a PDF: rendered by the document generator
  * (WireMock) from listing's daily list payload and stored in blob storage (Azurite), downloadable by court list id.
  */
 public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBase {
@@ -77,8 +77,9 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @CsvSource({
             "FINAL, 2026-06-09, 2026-06-09, CrownDailyList",
             "DRAFT, 2026-06-09, 2026-06-09, CrownDailyList",
-            "FIRM, 2026-06-08, 2026-06-14, CrownFirmList"})
-    void storesThePdfOfADailyOrFirmList(String courtListType, String startDate, String endDate, String template)
+            "FIRM, 2026-06-08, 2026-06-14, CrownFirmList",
+            "WARN, 2026-06-08, 2026-06-14, CrownAdvanceList"})
+    void storesTheListsPdf(String courtListType, String startDate, String endDate, String template)
             throws Exception {
         clearTables(); // a fresh row, so a file status left by an earlier run cannot end the wait
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, courtListType, startDate, endDate);
@@ -97,18 +98,22 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         assertThat(renderRequestsFor(template)).isNotEmpty();
     }
 
+    // the WARN listing stub answers only with week commencing parameters (and no startDate/endDate), so the PDF
+    // would fail if the daily list payload were requested with the daily parameters
     @Test
-    void storesNoPdfForAWarnedList() throws Exception {
+    void rendersTheWarnedListPdfFromListingsWeekCommencingPayload() throws Exception {
         clearTables();
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "WARN", "2026-06-08", "2026-06-14");
         UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
 
-        waitForTaskCompletion(courtListId, TASK_TIMEOUT_MS);
+        waitForPDFGenerationFileCompletion(courtListId, FILE_COMPLETION_TIMEOUT_MS);
 
-        JsonNode status = parseResponse(getStatusRequest(courtListId));
-        assertThat(status.get("publishStatus").asText()).isEqualTo("SUCCESSFUL");
-        assertThat(status.path("fileStatus").isMissingNode() || status.path("fileStatus").isNull()).isTrue();
-        assertThatThrownBy(() -> downloadPdf(courtListId)).isInstanceOf(HttpClientErrorException.NotFound.class);
+        assertThat(parseResponse(getStatusRequest(courtListId)).get("fileStatus").asText()).isEqualTo("SUCCESSFUL");
+        assertThat(dailyListPayloadRequestsFor("WARN")).isNotEmpty().allSatisfy(url -> assertThat(url)
+                .contains("weekCommencingStartDate=2026-06-08", "weekCommencingEndDate=2026-06-14")
+                .doesNotContain("&startDate=", "&endDate="));
+        assertThat(renderRequestsFor("CrownAdvanceList"))
+                .anySatisfy(render -> assertThat(render.at("/templatePayload/documentType").asText()).isEqualTo("ADVANCE"));
     }
 
     @Test
@@ -203,6 +208,19 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
                         && "pdf".equals(render.path("conversionFormat").asText())) {
                     found.add(render);
                 }
+            }
+        }
+        return found;
+    }
+
+    /** The URLs of the requests for listing's daily list payload with the given publishCourtListType. */
+    private List<String> dailyListPayloadRequestsFor(String publishCourtListType) throws Exception {
+        List<String> found = new ArrayList<>();
+        for (JsonNode entry : objectMapper.readTree(http.getForObject(WIREMOCK_ADMIN_REQUESTS, String.class)).path("requests")) {
+            JsonNode request = entry.has("request") ? entry.get("request") : entry;
+            String url = request.path("url").asText();
+            if (url.contains("/listing/dailylistpayload") && url.contains("publishCourtListType=" + publishCourtListType)) {
+                found.add(url);
             }
         }
         return found;

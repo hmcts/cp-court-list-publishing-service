@@ -1,0 +1,8 @@
+{
+  "courtCentreName": "Test Crown Court",
+  "documentType": "ADVANCE",
+  "weekCommencingStartDate": "2026-06-08",
+  "weekCommencingEndDate": "2026-06-14",
+  "isWelsh": false,
+  "courtLists": []
+}

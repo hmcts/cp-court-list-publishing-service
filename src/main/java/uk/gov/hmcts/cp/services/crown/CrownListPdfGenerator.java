@@ -20,8 +20,8 @@ import java.util.UUID;
 
 /**
  * Generates the PDF of a crown court list and uploads it to blob storage as {@code {courtListId}.pdf}, as
- * {@code CourtListPublishAndPDFGenerationTask} does for the other lists. FINAL and DRAFT (daily list) and FIRM
- * lists have a template; WARN has none, so it gets no PDF.
+ * {@code CourtListPublishAndPDFGenerationTask} does for the other lists. Every crown list type has a template:
+ * {@code CrownDailyList} for FINAL and DRAFT, {@code CrownFirmList} for FIRM and {@code CrownAdvanceList} for WARN.
  *
  * <p>The PDF is rendered from listing's daily list payload ({@code dailylistpayload}, Accept
  * {@code application/vnd.listing.search.daily.list.payload+json}), the same payload and templates as the crown
@@ -37,16 +37,12 @@ public class CrownListPdfGenerator {
     private static final Map<CrownListType, TemplateInfo> TEMPLATES = Map.of(
             CrownListType.DAILY, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.DRAFT, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
-            CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"));
+            CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"),
+            CrownListType.WARNED, new TemplateInfo("CrownAdvanceList", "CrownAdvanceListWelsh"));
 
     private final CourtListDataService courtListDataService;
     private final DocumentGeneratorClient documentGeneratorClient;
     private final PdfGenerationService pdfGenerationService;
-
-    /** Whether the list type has a PDF template (FINAL, DRAFT and FIRM do; WARN does not). */
-    public static boolean hasPdf(CrownListType listType) {
-        return TEMPLATES.containsKey(listType);
-    }
 
     /** The template for the list type in the given language. */
     static String templateName(CrownListType listType, boolean welsh) {
@@ -63,9 +59,6 @@ public class CrownListPdfGenerator {
      * @return the file id of the uploaded PDF (the court list id)
      */
     public UUID generateAndUpload(CrownPublishRequest request) {
-        if (!hasPdf(request.listType())) {
-            throw new IllegalArgumentException("No PDF template for crown list type " + request.listType().courtListType());
-        }
         String payloadJson = courtListDataService.getCrownCourtDailyListPayload(
                 request.listType().courtListType(), request.courtCentreId().toString(), null,
                 request.startDate(), request.endDate(), request.userId(), false);
