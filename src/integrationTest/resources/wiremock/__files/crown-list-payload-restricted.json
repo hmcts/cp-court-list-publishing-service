@@ -1,0 +1,71 @@
+{
+  "sittingDate": "2026-07-07",
+  "documentType": "FINAL",
+  "documentCounter": 1,
+  "isWelsh": false,
+  "courtCentreName": "Test Crown Court",
+  "courtLists": [
+    {
+      "crestCourtSite": {
+        "crestCourtId": "100",
+        "crestCourtSiteId": "100",
+        "crestCourtSiteName": "Test Crown Court",
+        "crestCourtShortName": "Test",
+        "crestCourtFullName": "Test Crown Court",
+        "courtType": "CROWN",
+        "courtCentreAddress1": "Test Crown Court",
+        "courtCentrePostcode": "TE1 1ST"
+      },
+      "sittings": [
+        {
+          "sittingDate": "2026-07-07",
+          "courtRoomName": "Court Room 1",
+          "judiciary": [
+            {
+              "judiciaryName": "His Honour Judge Test",
+              "judiciaryTitle": "His Honour Judge",
+              "judiciarySurname": "Test"
+            }
+          ],
+          "hearings": [
+            {
+              "startTime": "2026-07-07T10:00:00",
+              "hearingType": { "description": "Trial" },
+              "restrictFromCourtList": true,
+              "caseIdentifier": { "caseReference": "RESTRICTEDCASE01" },
+              "defendants": [
+                { "firstName": "Rhian", "lastName": "Restrictedcase", "restrictFromCourtList": false, "offences": [] }
+              ]
+            },
+            {
+              "startTime": "2026-07-07T11:00:00",
+              "hearingType": { "description": "Mention" },
+              "restrictFromCourtList": false,
+              "caseIdentifier": { "caseReference": "OPENCASE02" },
+              "defendants": [
+                { "firstName": "Harry", "lastName": "Hiddendefendant", "restrictFromCourtList": true, "offences": [] },
+                {
+                  "firstName": "Vera",
+                  "lastName": "Visibledefendant",
+                  "restrictFromCourtList": false,
+                  "offences": [
+                    { "offenceCode": "RESTRICTEDOFF01", "statementOfOffence": { "title": "Restricted offence" }, "restrictFromCourtList": true },
+                    { "offenceCode": "OPENOFF02", "statementOfOffence": { "title": "Open offence" }, "restrictFromCourtList": false }
+                  ]
+                }
+              ]
+            },
+            {
+              "startTime": "2026-07-07T12:00:00",
+              "hearingType": { "description": "Application" },
+              "restrictFromCourtList": false,
+              "applicationReference": "RESTRICTEDAPP03",
+              "applicant": { "firstName": "Adam", "lastName": "Applicantrestricted", "restrictFromCourtList": true },
+              "defendants": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

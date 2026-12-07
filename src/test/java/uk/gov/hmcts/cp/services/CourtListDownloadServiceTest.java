@@ -3,9 +3,11 @@ package uk.gov.hmcts.cp.services;
 import jakarta.json.JsonObject;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import uk.gov.hmcts.cp.openapi.model.CourtListType;
@@ -38,6 +40,11 @@ class CourtListDownloadServiceTest {
     private static final byte[] PDF_BYTES = "%PDF-1.6 fake".getBytes();
     private static final byte[] WORD_BYTES = new byte[]{'P', 'K', 3, 4, 1, 2, 3};
     private static final String PDF_CONTENT_TYPE = "application/pdf";
+    private static final String RESTRICTED_PAYLOAD = "{\"courtLists\":[{\"sittings\":[{\"courtRoomName\":\"Court 1\",\"hearings\":["
+            + "{\"restrictFromCourtList\":true,\"caseIdentifier\":{\"caseReference\":\"RESTRICTED01\"},\"defendants\":[]},"
+            + "{\"restrictFromCourtList\":false,\"caseIdentifier\":{\"caseReference\":\"OPEN01\"},\"defendants\":["
+            + "{\"lastName\":\"Hidden\",\"restrictFromCourtList\":true},"
+            + "{\"lastName\":\"Shown\",\"restrictFromCourtList\":false}]}]}]}]}";
     private static final String WORD_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
     @Mock
@@ -331,6 +338,33 @@ class CourtListDownloadServiceTest {
                 CourtListType.WARN, welsh, COURT_CENTRE_ID, null, START_DATE, END_DATE, CJSCPPUID, false);
 
         verify(documentGeneratorClient).generatePdf(any(JsonObject.class), eq(template));
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = CourtListType.class, names = {"DRAFT", "FINAL", "ONLINE_PUBLIC", "FIRM", "WARN"})
+    void generateCrownCourtPdfLeavesOutRestrictedData(CourtListType type) throws IOException {
+        stubCrownPayload(type, null, RESTRICTED_PAYLOAD);
+        when(documentGeneratorClient.generatePdf(any(JsonObject.class), anyString())).thenReturn(PDF_BYTES);
+
+        service.generateCrownCourtPdf(type, false, COURT_CENTRE_ID, null, START_DATE, END_DATE, CJSCPPUID, false);
+
+        ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
+        verify(documentGeneratorClient).generatePdf(payload.capture(), anyString());
+        assertThat(payload.getValue().toString()).doesNotContain("RESTRICTED01", "Hidden").contains("OPEN01", "Shown");
+    }
+
+    // listing's alphabetical payload has its own restricted handling, so it is rendered as listing returns it
+    @Test
+    void generateCrownCourtPdfPassesTheAlphabeticalPayloadOnAsListingReturnsIt() throws IOException {
+        stubCrownPayload(CourtListType.ALPHABETICAL, null, RESTRICTED_PAYLOAD);
+        when(documentGeneratorClient.generatePdf(any(JsonObject.class), eq("CourtList"))).thenReturn(PDF_BYTES);
+
+        service.generateCrownCourtPdf(
+                CourtListType.ALPHABETICAL, false, COURT_CENTRE_ID, null, START_DATE, END_DATE, CJSCPPUID, false);
+
+        ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
+        verify(documentGeneratorClient).generatePdf(payload.capture(), eq("CourtList"));
+        assertThat(payload.getValue().toString()).contains("RESTRICTED01", "Hidden");
     }
 
     @Test
