@@ -1,0 +1,17 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/listing-service/query/api/rest/listing/dailylistpayload",
+    "queryParameters": {
+      "weekCommencingStartDate": { "equalTo": "2026-07-06" }
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json"
+    },
+    "bodyFileName": "crown-list-payload-restricted.json"
+  },
+  "priority": 1
+}

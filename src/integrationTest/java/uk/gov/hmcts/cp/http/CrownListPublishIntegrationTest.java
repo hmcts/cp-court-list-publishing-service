@@ -9,11 +9,14 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -43,6 +46,22 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             System.getProperty("app.baseUrl", "http://localhost:8082/courtlistpublishing-service")
                     + "/api/court-list-publish/publish";
     private static final MediaType PUBLISH_POST = MediaType.parseMediaType("application/vnd.courtlistpublishing-service.publish.post+json");
+    private static final String CROWN_DOWNLOAD_URL =
+            System.getProperty("app.baseUrl", "http://localhost:8082/courtlistpublishing-service")
+                    + "/api/court-list-publish/download";
+    private static final MediaType DOWNLOAD_GET = MediaType.parseMediaType("application/vnd.courtlistpublishing-service.download.get+json");
+    /**
+     * The day listing answers with crown-list-payload-restricted.json (stub listing-crown-restricted.json), and the
+     * week it falls in (stub listing-crown-restricted-week.json, for FIRM and WARN).
+     */
+    private static final String RESTRICTED_DAY = "2026-07-07";
+    private static final String RESTRICTED_WEEK_START = "2026-07-06";
+    private static final String RESTRICTED_WEEK_END = "2026-07-12";
+    /** Case, party and offence values that crown-list-payload-restricted.json marks restrictFromCourtList. */
+    private static final String[] RESTRICTED_VALUES = {
+            "RESTRICTEDCASE01", "Restrictedcase", "Hiddendefendant", "RESTRICTEDOFF01", "RESTRICTEDAPP03", "Applicantrestricted"};
+    /** Values of the same fixture that are not restricted. */
+    private static final String[] OPEN_VALUES = {"OPENCASE02", "Visibledefendant", "OPENOFF02"};
 
     @ParameterizedTest
     @CsvSource({
@@ -114,6 +133,53 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
                 .doesNotContain("&startDate=", "&endDate="));
         assertThat(renderRequestsFor("CrownAdvanceList"))
                 .anySatisfy(render -> assertThat(render.at("/templatePayload/documentType").asText()).isEqualTo("ADVANCE"));
+    }
+
+    // listing flags restricted data but leaves it in, and the crown templates print everything they are given
+    @Test
+    void leavesRestrictedDataOutOfTheCaTHListAndThePdf() throws Exception {
+        clearTables();
+        clearWireMockRequests(); // so the render request found below is this publish's own
+        ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "FINAL", RESTRICTED_DAY, RESTRICTED_DAY);
+        UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
+
+        waitForPDFGenerationFileCompletion(courtListId, FILE_COMPLETION_TIMEOUT_MS);
+
+        JsonNode status = parseResponse(getStatusRequest(courtListId));
+        assertThat(status.get("publishStatus").asText()).isEqualTo("SUCCESSFUL");
+        assertThat(status.get("fileStatus").asText()).isEqualTo("SUCCESSFUL");
+        assertThat(body(waitForCaTHRequest("DailyList", courtListId)))
+                .doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES);
+        assertThat(renderPayloadsWith("CrownDailyList", "OPENCASE02")).hasSize(1)
+                .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
+    }
+
+    /** Every crown download that is redacted, with the dates listing answers with the restricted fixture. */
+    private static Stream<Arguments> redactedCrownDownloads() {
+        return Stream.of(
+                Arguments.of("FINAL", RESTRICTED_DAY, RESTRICTED_DAY, "CrownDailyList"),
+                Arguments.of("DRAFT", RESTRICTED_DAY, RESTRICTED_DAY, "CrownDailyList"),
+                Arguments.of("ONLINE_PUBLIC", RESTRICTED_DAY, RESTRICTED_DAY, "CrownOnlinePublicCourtList"),
+                Arguments.of("FIRM", RESTRICTED_WEEK_START, RESTRICTED_WEEK_END, "CrownFirmList"),
+                Arguments.of("WARN", RESTRICTED_WEEK_START, RESTRICTED_WEEK_END, "CrownAdvanceList"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("redactedCrownDownloads")
+    void leavesRestrictedDataOutOfTheCrownDownload(String courtListType, String startDate, String endDate,
+                                                   String template) throws Exception {
+        clearWireMockRequests(); // so the render request found below is this download's own
+        HttpHeaders headers = new HttpHeaders();
+        headers.setAccept(List.of(DOWNLOAD_GET));
+        headers.set(CJSCPPUID_HEADER, INTEGRATION_TEST_USER_ID);
+        String url = CROWN_DOWNLOAD_URL + "?courtCentreId=" + CROWN_COURT_CENTRE_ID + "&startDate=" + startDate
+                + "&endDate=" + endDate + "&courtListType=" + courtListType;
+
+        ResponseEntity<byte[]> response = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), byte[].class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(renderPayloadsWith(template, "OPENCASE02")).hasSize(1)
+                .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
     }
 
     @Test
@@ -211,6 +277,22 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             }
         }
         return found;
+    }
+
+    /**
+     * Empties WireMock's request log. {@code resetWireMock()} resets the stubs, and whether that also clears the log
+     * depends on the WireMock version, so the log is cleared explicitly.
+     */
+    private void clearWireMockRequests() {
+        http.delete(WIREMOCK_ADMIN_REQUESTS);
+    }
+
+    /** The template payloads, as JSON, of the PDF render requests with the given template that contain the given text. */
+    private List<String> renderPayloadsWith(String template, String text) throws Exception {
+        return renderRequestsFor(template).stream()
+                .map(render -> render.path("templatePayload").toString())
+                .filter(payload -> payload.contains(text))
+                .toList();
     }
 
     /** The URLs of the requests for listing's daily list payload with the given publishCourtListType. */

@@ -81,6 +81,23 @@ class CrownListPdfGeneratorTest {
     }
 
     @Test
+    void rendersThePdfWithoutRestrictedData() throws IOException {
+        when(courtListDataService.getCrownCourtDailyListPayload(any(), anyString(), any(), any(), any(), any(), eq(false)))
+                .thenReturn("{\"courtLists\":[{\"sittings\":[{\"courtRoomName\":\"Court 1\",\"hearings\":["
+                        + "{\"restrictFromCourtList\":true,\"caseIdentifier\":{\"caseReference\":\"RESTRICTED01\"},\"defendants\":[]},"
+                        + "{\"restrictFromCourtList\":false,\"caseIdentifier\":{\"caseReference\":\"OPEN01\"},\"defendants\":["
+                        + "{\"lastName\":\"Hidden\",\"restrictFromCourtList\":true},"
+                        + "{\"lastName\":\"Shown\",\"restrictFromCourtList\":false}]}]}]}]}");
+        when(documentGeneratorClient.generatePdf(any(JsonObject.class), eq("CrownDailyList"))).thenReturn(PDF);
+
+        generator.generateAndUpload(request(CrownListType.DAILY));
+
+        ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
+        verify(documentGeneratorClient).generatePdf(payload.capture(), eq("CrownDailyList"));
+        assertThat(payload.getValue().toString()).doesNotContain("RESTRICTED01", "Hidden").contains("OPEN01", "Shown");
+    }
+
+    @Test
     void usesTheEnglishTemplateWhenThePayloadDoesNotSayWelsh() throws IOException {
         when(courtListDataService.getCrownCourtDailyListPayload(any(), anyString(), any(), any(), any(), any(), eq(false)))
                 .thenReturn("{\"courtLists\":[]}");

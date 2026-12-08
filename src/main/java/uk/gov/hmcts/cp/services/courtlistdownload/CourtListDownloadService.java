@@ -11,6 +11,7 @@ import uk.gov.hmcts.cp.openapi.model.CourtListType;
 import uk.gov.hmcts.cp.services.CourtListDataService;
 import uk.gov.hmcts.cp.services.DocumentGeneratorClient;
 import uk.gov.hmcts.cp.services.TemplateInfo;
+import uk.gov.hmcts.cp.services.crown.CrownListRedactor;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -73,6 +74,13 @@ public class CourtListDownloadService {
     private static final Set<CourtListType> CROWN_COURT_LISTING_TYPES = EnumSet.of(CourtListType.JUDGE);
 
     private static final Set<CourtListType> CROWN_COURT_DOWNLOAD_PAYLOAD_TYPES = EnumSet.of(CourtListType.USHERS_CROWN);
+
+    /**
+     * Rendered from listing's daily list payload, which flags restricted data but leaves it in: it is removed with
+     * the same rules as the published crown lists, whatever the request's {@code restricted} flag says.
+     */
+    private static final Set<CourtListType> CROWN_COURT_REDACTED_TYPES = EnumSet.of(
+            CourtListType.DRAFT, CourtListType.FINAL, CourtListType.ONLINE_PUBLIC, CourtListType.FIRM, CourtListType.WARN);
 
     private static final Set<CourtListType> CROWN_COURT_SUPPORTED_TYPES = EnumSet.copyOf(CROWN_COURT_TEMPLATES.keySet());
 
@@ -191,13 +199,16 @@ public class CourtListDownloadService {
                 : courtListDataService.getCrownCourtDailyListPayload(
                         courtListType, courtCentreId, courtRoomId, startDate, endDate, cjscppuid, restricted);
 
-        final JsonObject payload;
+        final JsonObject parsed;
         try (JsonReader reader = Json.createReader(new StringReader(payloadJson))) {
-            payload = reader.readObject();
+            parsed = reader.readObject();
         } catch (Exception e) {
             throw new CourtListDownloadException(
                     "Failed to parse crown court payload JSON: " + e.getMessage(), e);
         }
+        final JsonObject payload = CROWN_COURT_REDACTED_TYPES.contains(courtListType)
+                ? CrownListRedactor.redact(parsed)
+                : parsed;
 
         final boolean wantsWord = WORD_DOWNLOAD_TYPES.contains(courtListType);
 

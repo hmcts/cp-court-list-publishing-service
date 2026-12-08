@@ -25,7 +25,8 @@ import java.util.UUID;
  *
  * <p>The PDF is rendered from listing's daily list payload ({@code dailylistpayload}, Accept
  * {@code application/vnd.listing.search.daily.list.payload+json}), the same payload and templates as the crown
- * court download. The payload's {@code isWelsh} flag picks the Welsh template.
+ * court download. The payload's {@code isWelsh} flag picks the Welsh template. Restricted data is removed first by
+ * {@link CrownListRedactor}, with the same rules as the CaTH list, so the PDF shows no more than CaTH does.
  */
 @Component
 @Slf4j
@@ -62,7 +63,8 @@ public class CrownListPdfGenerator {
         String payloadJson = courtListDataService.getCrownCourtDailyListPayload(
                 request.listType().courtListType(), request.courtCentreId().toString(), null,
                 request.startDate(), request.endDate(), request.userId(), false);
-        JsonObject payload = parse(payloadJson);
+        // listing flags restricted data but leaves it in, and the templates print everything they are given
+        JsonObject payload = CrownListRedactor.redact(parse(payloadJson));
         boolean welsh = payload.get(IS_WELSH) == JsonValue.TRUE;
         String template = templateName(request.listType(), welsh);
 
