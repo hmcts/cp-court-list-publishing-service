@@ -139,7 +139,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @Test
     void leavesRestrictedDataOutOfTheCaTHListAndThePdf() throws Exception {
         clearTables();
-        resetWireMock(); // so the render requests found below are this publish's own
+        clearWireMockRequests(); // so the render request found below is this publish's own
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "FINAL", RESTRICTED_DAY, RESTRICTED_DAY);
         UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
 
@@ -150,7 +150,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         assertThat(status.get("fileStatus").asText()).isEqualTo("SUCCESSFUL");
         assertThat(body(waitForCaTHRequest("DailyList", courtListId)))
                 .doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES);
-        assertThat(renderPayloadsWith("CrownDailyList", "OPENCASE02")).isNotEmpty()
+        assertThat(renderPayloadsWith("CrownDailyList", "OPENCASE02")).hasSize(1)
                 .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
     }
 
@@ -168,7 +168,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @MethodSource("redactedCrownDownloads")
     void leavesRestrictedDataOutOfTheCrownDownload(String courtListType, String startDate, String endDate,
                                                    String template) throws Exception {
-        resetWireMock(); // so the render requests found below are this download's own
+        clearWireMockRequests(); // so the render request found below is this download's own
         HttpHeaders headers = new HttpHeaders();
         headers.setAccept(List.of(DOWNLOAD_GET));
         headers.set(CJSCPPUID_HEADER, INTEGRATION_TEST_USER_ID);
@@ -178,7 +178,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         ResponseEntity<byte[]> response = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), byte[].class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(renderPayloadsWith(template, "OPENCASE02")).isNotEmpty()
+        assertThat(renderPayloadsWith(template, "OPENCASE02")).hasSize(1)
                 .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
     }
 
@@ -277,6 +277,14 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             }
         }
         return found;
+    }
+
+    /**
+     * Empties WireMock's request log. {@code resetWireMock()} resets the stubs, and whether that also clears the log
+     * depends on the WireMock version, so the log is cleared explicitly.
+     */
+    private void clearWireMockRequests() {
+        http.delete(WIREMOCK_ADMIN_REQUESTS);
     }
 
     /** The template payloads, as JSON, of the PDF render requests with the given template that contain the given text. */

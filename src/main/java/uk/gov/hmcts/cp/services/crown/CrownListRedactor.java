@@ -5,6 +5,7 @@ import jakarta.json.JsonArray;
 import jakarta.json.JsonArrayBuilder;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonObjectBuilder;
+import jakarta.json.JsonString;
 import jakarta.json.JsonValue;
 import lombok.extern.slf4j.Slf4j;
 
@@ -25,7 +26,9 @@ import java.util.stream.Stream;
  *   <li>A hearing whose defendants are all restricted is removed; for an application hearing without defendants,
  *   one whose subject (or, without a subject, applicant) is restricted.</li>
  *   <li>Restricted defendants, offences, respondents, applicants and subjects are removed from the hearings that
- *   remain.</li>
+ *   remain, and so are parties with no name. A party is named by a first name, a last name or an organisation name:
+ *   the crown templates print a company defendant's {@code organisationName}, so a company is kept (the CaTH document,
+ *   whose schema only takes a person's name, leaves it out).</li>
  *   <li>A sitting, or a court list, left without hearings by the above is removed, so an empty court room does not
  *   point at a restricted case. Ones listing returned without hearings are kept as they are.</li>
  * </ul>
@@ -44,6 +47,7 @@ public final class CrownListRedactor {
     private static final String RESPONDENTS = "respondents";
     private static final String APPLICANT = "applicant";
     private static final String SUBJECT = "subject";
+    private static final List<String> NAME_FIELDS = List.of("firstName", "lastName", "organisationName");
 
     private CrownListRedactor() {
     }
@@ -115,16 +119,16 @@ public final class CrownListRedactor {
 
     private static JsonObject redactParties(JsonObject hearing) {
         JsonObject redacted = replaceArray(hearing, DEFENDANTS, CrownListRedactor::redactDefendants);
-        redacted = replaceArray(redacted, RESPONDENTS, CrownListRedactor::withoutRestricted);
+        redacted = replaceArray(redacted, RESPONDENTS, CrownListRedactor::publishableParties);
         return without(redacted, Stream.of(APPLICANT, SUBJECT)
-                .filter(key -> object(hearing, key) != null && isRestricted(object(hearing, key)))
+                .filter(key -> object(hearing, key) != null && !isPublishable(object(hearing, key)))
                 .toList());
     }
 
     private static JsonArray redactDefendants(JsonArray defendants) {
         JsonArrayBuilder kept = Json.createArrayBuilder();
         objects(defendants).stream()
-                .filter(defendant -> !isRestricted(defendant))
+                .filter(CrownListRedactor::isPublishable)
                 .map(defendant -> replaceArray(defendant, OFFENCES, CrownListRedactor::withoutRestricted))
                 .forEach(kept::add);
         return kept.build();
@@ -138,6 +142,32 @@ public final class CrownListRedactor {
             }
         }
         return kept.build();
+    }
+
+    private static JsonArray publishableParties(JsonArray parties) {
+        JsonArrayBuilder kept = Json.createArrayBuilder();
+        for (JsonValue value : parties) {
+            if (!(value instanceof JsonObject party) || isPublishable(party)) {
+                kept.add(value);
+            }
+        }
+        return kept.build();
+    }
+
+    /**
+     * As in {@code CrownListTransformer}, a party is left out when it is restricted or has no name; unlike there, an
+     * organisation name counts as a name, because the crown templates print it.
+     */
+    private static boolean isPublishable(JsonObject party) {
+        if (isRestricted(party)) {
+            return false;
+        }
+        boolean named = NAME_FIELDS.stream()
+                .anyMatch(field -> party.get(field) instanceof JsonString name && !name.getString().isBlank());
+        if (!named) {
+            log.warn("Crown list document: party without a name left out");
+        }
+        return named;
     }
 
     private static boolean isRestricted(JsonObject object) {

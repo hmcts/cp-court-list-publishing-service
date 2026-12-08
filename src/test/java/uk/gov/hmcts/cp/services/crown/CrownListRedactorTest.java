@@ -41,6 +41,25 @@ class CrownListRedactorTest {
     }
 
     @Test
+    void removesPartiesWithoutANameButKeepsACompanyDefendant() {
+        JsonObject payload = payload(sitting("Court 2",
+                hearing("T20260060", null, defendant("Ann", "Smith", false),
+                        "{\"firstName\":\" \",\"restrictFromCourtList\":false,\"offences\":[{\"offenceCode\":\"NONAME01\"}]}",
+                        "{\"organisationName\":\"Acme Haulage Ltd\",\"restrictFromCourtList\":false,\"offences\":[]}"),
+                application("APP20260061", "\"subject\":" + party("Eve", "Four", false)
+                        + ",\"applicant\":{\"restrictFromCourtList\":false}"
+                        + ",\"respondents\":[{\"lastName\":\"\",\"respondentRef\":\"NAMELESSRESPONDENT\"}," + party("Shown", "Respondent", false) + "]")));
+
+        JsonObject redacted = CrownListRedactor.redact(payload);
+
+        assertThat(redacted.toString()).doesNotContain("NONAME01", "NAMELESSRESPONDENT")
+                .contains("Ann", "Acme Haulage Ltd", "Eve", "Shown");
+        JsonObject application = redacted.getJsonArray("courtLists").getJsonObject(0).getJsonArray("sittings")
+                .getJsonObject(0).getJsonArray("hearings").getJsonObject(1);
+        assertThat(application.containsKey("applicant")).as("applicant without a name").isFalse();
+    }
+
+    @Test
     void removesASittingAndACourtListLeftWithoutHearings() {
         JsonObject payload = payload(
                 sitting("Court 1", hearing("T1", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false))),
@@ -77,7 +96,8 @@ class CrownListRedactorTest {
                 hearing("T20260040", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false)),
                 hearing("T20260041", null, defendant("Bob", "One", true)),
                 application("APP20260042", "\"applicant\":" + party("Dee", "Three", true)),
-                hearing("T20260043", null, defendant("Hidden", "Person", true), defendant("Shown", "Person", false)),
+                hearing("T20260043", null, defendant("Hidden", "Person", true), defendant("Shown", "Person", false),
+                        "{\"lastName\":\" \",\"restrictFromCourtList\":false,\"offences\":[{\"offenceCode\":\"NONAME01\"}]}"),
                 application("APP20260044", "\"subject\":" + party("Eve", "Four", false)))).toString();
         LocalDate date = LocalDate.parse(SITTING_DATE);
         LocalDate start = type.weekCommencing() ? date.minusDays(1) : date;
@@ -89,7 +109,7 @@ class CrownListRedactorTest {
                 .document().toString();
         String pdf = CrownListRedactor.redact(parse(json)).toString();
 
-        for (String value : new String[] {"T20260040", "T20260041", "APP20260042", "T20260043", "APP20260044", "Hidden", "Shown"}) {
+        for (String value : new String[] {"T20260040", "T20260041", "APP20260042", "T20260043", "APP20260044", "Hidden", "Shown", "NONAME01"}) {
             assertThat(pdf.contains(value)).as("%s in the PDF payload as in the CaTH list", value).isEqualTo(cath.contains(value));
         }
     }
