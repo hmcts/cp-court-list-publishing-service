@@ -81,6 +81,11 @@ public class CourtListStatusEntity {
     @Column(name = "publish_count", nullable = false)
     private int publishCount;
 
+    /** Crown lists: whether the user opted in to the list being sent to the case parties; false for other lists. */
+    @Setter
+    @Column(name = "send_notification_to_parties", nullable = false)
+    private boolean sendNotificationToParties;
+
     protected CourtListStatusEntity() {
     }
 

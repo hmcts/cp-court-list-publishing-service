@@ -20,6 +20,8 @@ import static uk.gov.hmcts.cp.config.AppConstant.ALERT_PATTERN;
  *
  * <p>Checks the request (list type, dates per {@link CrownPublishRequest}, and that the court centre is a Crown Court
  * with a numeric court id in reference data), records the publish as REQUESTED and queues the task that publishes it.
+ * The request's {@code sendNotificationToParties} (missing means false) is recorded on the status row and in the
+ * task's job data; this service does not send anything to the parties.
  * Every refusal, including a publish of the same list already in progress, is a 400.
  */
 @Service
@@ -54,17 +56,19 @@ public class CrownCourtListPublishService {
             throw badRequest("courtCentreId is required");
         }
         final CourtCentreData courtCentre = crownCourtCentre(request.getCourtCentreId().toString(), userId);
+        final boolean sendNotificationToParties = Boolean.TRUE.equals(request.getSendNotificationToParties());
 
         final CourtListPublishResponse response;
         try {
-            response = statusService.requestPublish(request.getCourtCentreId(), request.getCourtListType(), request.getStartDate());
+            response = statusService.requestPublish(request.getCourtCentreId(), request.getCourtListType(), request.getStartDate(),
+                    sendNotificationToParties);
         } catch (CrownPublishInProgressException e) {
             throw badRequest(e.getMessage());
         }
 
         final CrownPublishRequest publish = new CrownPublishRequest(response.getCourtListId(), request.getCourtCentreId(),
                 listType, request.getStartDate(), request.getEndDate(), userId,
-                courtCentre.getCourtIdNumeric(), courtCentre.getPhone());
+                courtCentre.getCourtIdNumeric(), courtCentre.getPhone(), sendNotificationToParties);
         try {
             taskTrigger.queue(publish);
         } catch (Exception e) {
@@ -74,7 +78,8 @@ public class CrownCourtListPublishService {
             statusUpdater.markPublishFailed(response.getCourtListId(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to queue the crown list publish", e);
         }
-        log.info("Crown list publish requested, {}, courtListId={}", publish.describe(), response.getCourtListId());
+        log.info("Crown list publish requested, {}, courtListId={}, sendNotificationToParties={}", publish.describe(),
+                response.getCourtListId(), sendNotificationToParties);
         return response;
     }
 

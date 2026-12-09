@@ -18,10 +18,12 @@ import java.util.UUID;
  * @param courtListId    the publish status row
  * @param courtIdNumeric the numeric court id CaTH files the list under (reference data)
  * @param courtTelephone court centre telephone (reference data), may be null
+ * @param sendNotificationToParties whether the user opted in to the list being sent to the case parties; recorded
+ *                                  with the request, not acted on by this service
  */
 public record CrownPublishRequest(UUID courtListId, UUID courtCentreId, CrownListType listType,
                                   LocalDate startDate, LocalDate endDate, String userId,
-                                  String courtIdNumeric, String courtTelephone) {
+                                  String courtIdNumeric, String courtTelephone, boolean sendNotificationToParties) {
 
     static final long MAX_WEEK_COMMENCING_DAYS = 7;
 
@@ -33,6 +35,13 @@ public record CrownPublishRequest(UUID courtListId, UUID courtCentreId, CrownLis
             throw new IllegalArgumentException("courtIdNumeric is required");
         }
         validateDates(listType, startDate, endDate);
+    }
+
+    /** A request without notification to the parties. */
+    public CrownPublishRequest(UUID courtListId, UUID courtCentreId, CrownListType listType,
+                               LocalDate startDate, LocalDate endDate, String userId,
+                               String courtIdNumeric, String courtTelephone) {
+        this(courtListId, courtCentreId, listType, startDate, endDate, userId, courtIdNumeric, courtTelephone, false);
     }
 
     /**

@@ -70,6 +70,31 @@ class CrownListPublishTaskTest {
     }
 
     @Test
+    void jobDataCarriesTheOptInToNotifyingTheParties() {
+        CrownPublishRequest request = new CrownPublishRequest(courtListId, COURT_CENTRE_ID, CrownListType.FIRM,
+                MONDAY, SUNDAY, "user-id", "001", null, true);
+
+        task.execute(execution(CrownListPublishTask.jobData(request)));
+
+        verify(publisher).publish(request);
+    }
+
+    @Test
+    void aJobQueuedWithoutTheOptInDoesNotNotifyTheParties() {
+        CrownPublishRequest request = new CrownPublishRequest(courtListId, COURT_CENTRE_ID, CrownListType.FIRM,
+                MONDAY, SUNDAY, "user-id", "001", null, true);
+        JsonObject jobData = Json.createObjectBuilder(CrownListPublishTask.jobData(request))
+                .remove(CrownListPublishTask.SEND_NOTIFICATION_TO_PARTIES)
+                .build();
+
+        task.execute(execution(jobData));
+
+        ArgumentCaptor<CrownPublishRequest> published = ArgumentCaptor.forClass(CrownPublishRequest.class);
+        verify(publisher).publish(published.capture());
+        assertThat(published.getValue().sendNotificationToParties()).isFalse();
+    }
+
+    @Test
     void publishesAndMarksThePublishSuccessful() {
         ExecutionInfo result = task.execute(execution(CrownListPublishTask.jobData(request(CrownListType.WARNED, MONDAY, SUNDAY))));
 

@@ -57,7 +57,7 @@ class CrownCourtListPublishServiceTest {
         UUID courtListId = UUID.randomUUID();
         crownCourt();
         CourtListPublishResponse expected = response(courtListId, courtListType);
-        when(statusService.requestPublish(COURT_CENTRE_ID, courtListType, startDate)).thenReturn(expected);
+        when(statusService.requestPublish(COURT_CENTRE_ID, courtListType, startDate, false)).thenReturn(expected);
 
         assertThat(service.publish(request(courtListType, startDate, endDate), USER_ID)).isSameAs(expected);
 
@@ -66,10 +66,26 @@ class CrownCourtListPublishServiceTest {
         verifyNoInteractions(statusUpdater);
     }
 
+    @ParameterizedTest
+    @CsvSource(value = {"true, true", "false, false", "null, false"}, nullValues = "null")
+    void recordsWhetherTheUserOptedInToNotifyingTheParties(Boolean requested, boolean recorded) {
+        UUID courtListId = UUID.randomUUID();
+        crownCourt();
+        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY, recorded))
+                .thenReturn(response(courtListId, CourtListType.FIRM));
+        CourtListPublishRequest request = request(CourtListType.FIRM, MONDAY, SUNDAY);
+        request.setSendNotificationToParties(requested);
+
+        service.publish(request, USER_ID);
+
+        verify(taskTrigger).queue(new CrownPublishRequest(courtListId, COURT_CENTRE_ID, CrownListType.FIRM,
+                MONDAY, SUNDAY, USER_ID, "001", "0113 306 2800", recorded));
+    }
+
     @Test
     void refusesWithBadRequestWhileTheSameListIsBeingPublished() {
         crownCourt();
-        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY))
+        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY, false))
                 .thenThrow(new CrownPublishInProgressException("A FIRM list publish starting 2026-06-08 is already in progress", null));
 
         assertThatThrownBy(() -> service.publish(request(CourtListType.FIRM, MONDAY, SUNDAY), USER_ID))
@@ -84,7 +100,7 @@ class CrownCourtListPublishServiceTest {
     void recordsAFailureAndReturns500WhenTheTaskCannotBeQueued() {
         UUID courtListId = UUID.randomUUID();
         crownCourt();
-        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.FINAL, MONDAY)).thenReturn(response(courtListId, CourtListType.FINAL));
+        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.FINAL, MONDAY, false)).thenReturn(response(courtListId, CourtListType.FINAL));
         IllegalStateException failure = new IllegalStateException("jobs table unavailable");
         doThrow(failure).when(taskTrigger).queue(any());
 

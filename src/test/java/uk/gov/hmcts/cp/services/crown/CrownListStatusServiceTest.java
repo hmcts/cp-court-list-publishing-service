@@ -59,13 +59,14 @@ class CrownListStatusServiceTest {
         when(courtListPublishStatusService.findPublishStatus(any(UUID.class), isNull(), isNull(), isNull()))
                 .thenReturn(List.of(expected));
 
-        CourtListPublishResponse response = service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY);
+        CourtListPublishResponse response = service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY, true);
 
         ArgumentCaptor<CourtListStatusEntity> saved = ArgumentCaptor.forClass(CourtListStatusEntity.class);
         verify(repository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getPublishStatus()).isEqualTo(Status.REQUESTED);
         assertThat(saved.getValue().getFileStatus()).isNull();
         assertThat(saved.getValue().getPublishDate()).isEqualTo(MONDAY);
+        assertThat(saved.getValue().isSendNotificationToParties()).isTrue();
         verify(courtListPublishStatusService).findPublishStatus(saved.getValue().getCourtListId(), null, null, null);
         assertThat(response).isSameAs(expected);
     }
@@ -73,15 +74,18 @@ class CrownListStatusServiceTest {
     @Test
     void aFinishedPublishIsRequestedAgainOnTheSameRow() {
         CourtListStatusEntity row = row(Status.SUCCESSFUL, Instant.now());
+        row.setSendNotificationToParties(true);
         when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, MONDAY, CourtListType.FINAL))
                 .thenReturn(Optional.of(row));
         when(courtListPublishStatusService.findPublishStatus(row.getCourtListId(), null, null, null))
                 .thenReturn(List.of(new CourtListPublishResponse()));
 
-        service.requestPublish(COURT_CENTRE_ID, CourtListType.FINAL, MONDAY);
+        service.requestPublish(COURT_CENTRE_ID, CourtListType.FINAL, MONDAY, false);
 
         verify(statusUpdater).markPublishRequested(row.getCourtListId());
         verify(repository, never()).saveAndFlush(any());
+        // this publish's choice replaces the previous one
+        assertThat(row.isSendNotificationToParties()).isFalse();
     }
 
     @Test
@@ -89,7 +93,7 @@ class CrownListStatusServiceTest {
         when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, MONDAY, CourtListType.WARN))
                 .thenReturn(Optional.of(row(Status.REQUESTED, Instant.now().minusSeconds(30))));
 
-        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.WARN, MONDAY))
+        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.WARN, MONDAY, false))
                 .isInstanceOf(CrownPublishInProgressException.class)
                 .hasMessageContaining("already in progress");
         verify(statusUpdater, never()).markPublishRequested(any());
@@ -103,7 +107,7 @@ class CrownListStatusServiceTest {
         when(courtListPublishStatusService.findPublishStatus(row.getCourtListId(), null, null, null))
                 .thenReturn(List.of(new CourtListPublishResponse()));
 
-        service.requestPublish(COURT_CENTRE_ID, CourtListType.WARN, MONDAY);
+        service.requestPublish(COURT_CENTRE_ID, CourtListType.WARN, MONDAY, false);
 
         verify(statusUpdater).markPublishRequested(row.getCourtListId());
     }
@@ -115,7 +119,7 @@ class CrownListStatusServiceTest {
         when(repository.saveAndFlush(any(CourtListStatusEntity.class))).thenThrow(new DataIntegrityViolationException(
                 "duplicate key value violates unique constraint \"" + CrownListStatusService.UNIQUE_INDEX + "\""));
 
-        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY))
+        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY, false))
                 .isInstanceOf(CrownPublishInProgressException.class)
                 .hasCauseInstanceOf(DataIntegrityViolationException.class);
     }
@@ -127,7 +131,7 @@ class CrownListStatusServiceTest {
         when(repository.saveAndFlush(any(CourtListStatusEntity.class))).thenThrow(new DataIntegrityViolationException(
                 "new row violates check constraint \"ck_file_status_required_for_non_sjp\""));
 
-        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY))
+        assertThatThrownBy(() -> service.requestPublish(COURT_CENTRE_ID, CourtListType.FIRM, MONDAY, false))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

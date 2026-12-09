@@ -4,6 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
@@ -223,6 +227,25 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     }
 
     @Test
+    void recordsWhetherTheUserOptedInToNotifyingTheParties() throws Exception {
+        clearTables();
+        ResponseEntity<String> optedIn = post(CROWN_COURT_CENTRE_ID, "FIRM", "2026-06-08", "2026-06-14",
+                ", \"sendNotificationToParties\": true");
+        assertThat(parseResponse(optedIn).get("sendNotificationToParties").asBoolean()).isTrue();
+        UUID courtListId = UUID.fromString(parseResponse(optedIn).get("courtListId").asText());
+        waitForTaskCompletion(courtListId, TASK_TIMEOUT_MS);
+        assertThat(sendNotificationToParties(courtListId)).isTrue();
+        assertThat(parseResponse(getStatusRequest(courtListId)).get("sendNotificationToParties").asBoolean()).isTrue();
+
+        // publishing the list again without the flag replaces the choice
+        ResponseEntity<String> again = post(CROWN_COURT_CENTRE_ID, "FIRM", "2026-06-08", "2026-06-14");
+        assertThat(parseResponse(again).get("courtListId").asText()).isEqualTo(courtListId.toString());
+        assertThat(parseResponse(again).get("sendNotificationToParties").asBoolean()).isFalse();
+        waitForTaskCompletion(courtListId, TASK_TIMEOUT_MS);
+        assertThat(sendNotificationToParties(courtListId)).isFalse();
+    }
+
+    @Test
     void rejectsACourtCentreThatIsNotACrownCourt() {
         // the default reference data stub is a magistrates' court (oucodeL1Code "B")
         assertThatThrownBy(() -> post(UUID.randomUUID(), "FINAL", "2026-06-09", "2026-06-09"))
@@ -236,9 +259,15 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     }
 
     private ResponseEntity<String> post(UUID courtCentreId, String courtListType, String startDate, String endDate) {
+        return post(courtCentreId, courtListType, startDate, endDate, "");
+    }
+
+    /** @param extraFields further request fields, each starting with a comma */
+    private ResponseEntity<String> post(UUID courtCentreId, String courtListType, String startDate, String endDate,
+                                        String extraFields) {
         String json = """
-            {"courtCentreId": "%s", "courtListType": "%s", "startDate": "%s", "endDate": "%s"}
-            """.formatted(courtCentreId, courtListType, startDate, endDate);
+            {"courtCentreId": "%s", "courtListType": "%s", "startDate": "%s", "endDate": "%s"%s}
+            """.formatted(courtCentreId, courtListType, startDate, endDate, extraFields);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(PUBLISH_POST);
         headers.set(CJSCPPUID_HEADER, INTEGRATION_TEST_USER_ID);
@@ -283,6 +312,18 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
      * Empties WireMock's request log. {@code resetWireMock()} resets the stubs, and whether that also clears the log
      * depends on the WireMock version, so the log is cleared explicitly.
      */
+    private boolean sendNotificationToParties(UUID courtListId) throws SQLException {
+        try (Connection c = connection();
+             PreparedStatement ps = c.prepareStatement(
+                     "SELECT send_notification_to_parties FROM court_list_publish_status WHERE court_list_id = ?")) {
+            ps.setObject(1, courtListId);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertThat(rs.next()).as("Row exists for courtListId %s", courtListId).isTrue();
+                return rs.getBoolean("send_notification_to_parties");
+            }
+        }
+    }
+
     private void clearWireMockRequests() {
         http.delete(WIREMOCK_ADMIN_REQUESTS);
     }
