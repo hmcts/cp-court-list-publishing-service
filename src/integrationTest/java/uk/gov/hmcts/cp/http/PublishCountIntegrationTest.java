@@ -3,10 +3,6 @@ package uk.gov.hmcts.cp.http;
 import static org.assertj.core.api.Assertions.assertThat;
 import static uk.gov.hmcts.cp.openapi.model.CourtListType.ONLINE_PUBLIC;
 
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.SQLException;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -83,16 +79,11 @@ public class PublishCountIntegrationTest extends CourtListIntegrationTestBase {
         }
     }
 
-    private void assertPublishCount(UUID courtListId, int expected) throws SQLException {
-        try (Connection c = connection();
-             PreparedStatement ps = c.prepareStatement(
-                     "SELECT publish_count FROM court_list_publish_status WHERE court_list_id = ?")) {
-            ps.setObject(1, courtListId);
-            try (ResultSet rs = ps.executeQuery()) {
-                assertThat(rs.next()).as("Row exists for courtListId %s", courtListId).isTrue();
-                assertThat(rs.getInt("publish_count")).isEqualTo(expected);
-            }
-        }
+    /** publishCount as the status endpoint returns it. */
+    private void assertPublishCount(UUID courtListId, int expected) throws Exception {
+        JsonNode status = parseResponse(getStatusRequest(courtListId));
+        assertThat(status.path("publishCount").isInt()).as("publishCount in the status of %s", courtListId).isTrue();
+        assertThat(status.get("publishCount").asInt()).isEqualTo(expected);
     }
 
     private void addDocumentGeneratorFailureStub() throws Exception {
