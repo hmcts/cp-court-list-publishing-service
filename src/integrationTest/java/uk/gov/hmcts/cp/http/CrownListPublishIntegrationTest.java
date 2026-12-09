@@ -308,10 +308,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         return found;
     }
 
-    /**
-     * Empties WireMock's request log. {@code resetWireMock()} resets the stubs, and whether that also clears the log
-     * depends on the WireMock version, so the log is cleared explicitly.
-     */
+    /** The status row's {@code send_notification_to_parties} column. */
     private boolean sendNotificationToParties(UUID courtListId) throws SQLException {
         try (Connection c = connection();
              PreparedStatement ps = c.prepareStatement(
@@ -324,6 +321,10 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         }
     }
 
+    /**
+     * Empties WireMock's request log. {@code resetWireMock()} resets the stubs, and whether that also clears the log
+     * depends on the WireMock version, so the log is cleared explicitly.
+     */
     private void clearWireMockRequests() {
         http.delete(WIREMOCK_ADMIN_REQUESTS);
     }
