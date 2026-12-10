@@ -52,6 +52,7 @@ public class CrownListPublishTask implements ExecutableTask {
     static final String END_DATE = "endDate";
     static final String COURT_ID_NUMERIC = "courtIdNumeric";
     static final String COURT_TELEPHONE = "courtTelephone";
+    static final String SEND_NOTIFICATION_TO_PARTIES = "sendNotificationToParties";
     static final String PUBLISHING_DISABLED = "CaTH publishing is disabled (CATH_PUBLISHING_ENABLED=false)";
     /** Log context keys carried from the request into the task, as set by {@link TracingFilter}. */
     public static final List<String> TRACE_KEYS = List.of(TracingFilter.TRACE_ID, TracingFilter.SPAN_ID);
@@ -79,7 +80,8 @@ public class CrownListPublishTask implements ExecutableTask {
                 .add(START_DATE, request.startDate().toString())
                 .add(END_DATE, request.endDate().toString())
                 .add(JobDataConstant.USER_ID, request.userId())
-                .add(COURT_ID_NUMERIC, request.courtIdNumeric());
+                .add(COURT_ID_NUMERIC, request.courtIdNumeric())
+                .add(SEND_NOTIFICATION_TO_PARTIES, request.sendNotificationToParties());
         if (request.courtTelephone() != null) {
             data.add(COURT_TELEPHONE, request.courtTelephone());
         }
@@ -200,7 +202,9 @@ public class CrownListPublishTask implements ExecutableTask {
                 LocalDate.parse(jobData.getString(END_DATE)),
                 jobData.getString(JobDataConstant.USER_ID),
                 jobData.getString(COURT_ID_NUMERIC),
-                jobData.getString(COURT_TELEPHONE, null));
+                jobData.getString(COURT_TELEPHONE, null),
+                // jobs queued before the flag was added have no value: false
+                jobData.getBoolean(SEND_NOTIFICATION_TO_PARTIES, false));
     }
 
     private void recordFileFailure(UUID courtListId, Exception cause) {

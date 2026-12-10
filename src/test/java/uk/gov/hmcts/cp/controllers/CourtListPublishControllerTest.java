@@ -89,7 +89,7 @@ class CourtListPublishControllerTest {
     @EnumSource(value = CourtListType.class, names = {"FINAL", "DRAFT", "FIRM", "WARN"})
     void publishCourtList_shouldPublishCrownListTypesThroughTheCrownService(CourtListType crownListType) throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), crownListType, false);
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), crownListType, false, true);
         UUID courtListId = UUID.randomUUID();
         when(crownCourtListPublishService.publish(request, "test-user-id"))
                 .thenReturn(CourtListPublishResponse.builder().courtListId(courtListId).courtCentreId(request.getCourtCentreId())
@@ -111,7 +111,7 @@ class CourtListPublishControllerTest {
     @Test
     void publishCourtList_shouldReturnTheCrownServiceRefusal() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false);
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false, false);
         when(crownCourtListPublishService.publish(request, "test-user-id"))
                 .thenThrow(new org.springframework.web.server.ResponseStatusException(
                         org.springframework.http.HttpStatus.BAD_REQUEST, "Court centre is not a Crown court"));
@@ -129,7 +129,7 @@ class CourtListPublishControllerTest {
     @Test
     void publishCourtList_shouldRequireCjscppuid_forCrownListTypes() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false);
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false, false);
 
         mockMvc.perform(post(PUBLISH_URL)
                         .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
@@ -142,7 +142,7 @@ class CourtListPublishControllerTest {
     @Test
     void publishCourtList_shouldRejectTheOldCrownMediaType() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
-                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false);
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.FINAL, false, false);
 
         mockMvc.perform(post(PUBLISH_URL)
                         .header("CJSCPPUID", "test-user-id")
@@ -416,7 +416,8 @@ class CourtListPublishControllerTest {
                 LocalDate.now(),    // startDate
                 LocalDate.now(),    // endDate
                 CourtListType.STANDARD,
-                Boolean.FALSE       // restricted
+                Boolean.FALSE,      // restricted
+                Boolean.FALSE       // sendNotificationToParties
         );
     }
 
@@ -450,6 +451,8 @@ class CourtListPublishControllerTest {
                 lastUpdated,
                 entity.getFileUrl(),
                 entity.getFileId(),
+                entity.getPublishCount(),
+                entity.isSendNotificationToParties(),
                 entity.getPublishErrorMessage(),
                 entity.getFileErrorMessage(),
                 entity.getPublishDate()

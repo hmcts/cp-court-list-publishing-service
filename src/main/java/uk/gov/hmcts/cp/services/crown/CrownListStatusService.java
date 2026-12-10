@@ -49,28 +49,34 @@ public class CrownListStatusService {
     }
 
     /**
-     * Finds or creates the row for the list and sets its publish status to REQUESTED.
+     * Finds or creates the row for the list, sets its publish status to REQUESTED and records whether the user
+     * opted in to the list being sent to the parties (each publish replaces the previous choice).
      *
      * @throws CrownPublishInProgressException when a publish of the same list is still in progress
      */
     @Transactional
-    public CourtListPublishResponse requestPublish(UUID courtCentreId, CourtListType courtListType, LocalDate startDate) {
+    public CourtListPublishResponse requestPublish(UUID courtCentreId, CourtListType courtListType, LocalDate startDate,
+                                                   boolean sendNotificationToParties) {
         UUID courtListId = repository.lockByCourtCentreIdAndPublishDateAndCourtListType(courtCentreId, startDate, courtListType)
                 .map(existing -> {
                     if (isInProgress(existing)) {
                         throw inProgress(courtListType, startDate, null);
                     }
+                    // the row is locked and managed, so the change is saved with the transaction
+                    existing.setSendNotificationToParties(sendNotificationToParties);
                     statusUpdater.markPublishRequested(existing.getCourtListId());
                     return existing.getCourtListId();
                 })
-                .orElseGet(() -> create(courtCentreId, courtListType, startDate));
+                .orElseGet(() -> create(courtCentreId, courtListType, startDate, sendNotificationToParties));
         return courtListPublishStatusService.findPublishStatus(courtListId, null, null, null).get(0);
     }
 
-    private UUID create(UUID courtCentreId, CourtListType courtListType, LocalDate startDate) {
+    private UUID create(UUID courtCentreId, CourtListType courtListType, LocalDate startDate,
+                        boolean sendNotificationToParties) {
         CourtListStatusEntity row = new CourtListStatusEntity(
                 UUID.randomUUID(), courtCentreId, Status.REQUESTED, null, courtListType, Instant.now());
         row.setPublishDate(startDate);
+        row.setSendNotificationToParties(sendNotificationToParties);
         try {
             // flushed now, so a concurrent request that created the same row first is caught here
             repository.saveAndFlush(row);

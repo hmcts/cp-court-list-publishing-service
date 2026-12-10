@@ -84,7 +84,8 @@ public class CrownListCaTHPublisher {
         String telephone = request.courtTelephone() == null ? null
                 : htmlStrippingSanitizer.sanitize(wafPatternSanitizer.sanitize(request.courtTelephone()));
         return new CrownPublishRequest(request.courtListId(), request.courtCentreId(), request.listType(),
-                request.startDate(), request.endDate(), request.userId(), request.courtIdNumeric(), telephone);
+                request.startDate(), request.endDate(), request.userId(), request.courtIdNumeric(), telephone,
+                request.sendNotificationToParties());
     }
 
     private void uploadToBlob(String body, CrownPublishRequest request) {

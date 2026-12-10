@@ -160,6 +160,7 @@ flowchart TB
 | BR-14 | Only one publish of a crown list (court centre + list type + start date) runs at a time. A request while one is in progress is refused with `400` ("already in progress"); a publish left `REQUESTED` longer than `crown.publish.in-progress-timeout` (default 15 minutes) is treated as abandoned. |
 | BR-15 | Crown lists never publish restricted data: hearings, defendants, offences and parties marked `restrictFromCourtList`, hearings whose parties are all restricted, and parties with no name, are left out. The same data, restricted and nameless parties included, is removed (by `CrownListRedactor`) from the crown PDF stored on publish and from the crown download (FINAL, DRAFT, FIRM, WARN, ONLINE_PUBLIC), whatever the download's `restricted` flag says; there a company defendant's organisation name counts as a name, because the PDF templates print it. Crown lists are sent with sensitivity `PUBLIC` and displayed until 23:59 UTC on the list's last day. |
 | BR-16 | A crown list is not sent when listing returned hearings but none of them can be published (restricted, outside the requested dates, or without a case reference): the publish is recorded as `FAILED` and the live CaTH list is left as it was. A list for which listing returned no hearings is published empty. |
+| BR-17 | A crown publish request may carry `sendNotificationToParties` (the user's opt-in to the list being sent to the prosecution and defence parties on the listed cases; missing means `false`). It is recorded on the status row (`send_notification_to_parties`) and in the publish task's job data, and returned as `sendNotificationToParties` in the publish and publish-status responses; each publish of the list replaces the previous choice. This service does **not** send anything to the parties: until a notification route is agreed, the UI's existing publish through listing (`listing.command.publish-court-list` → progression) is what notifies them. Other list types ignore the flag. |
 
 ### 2.5 The publishing journey (business view)
 
@@ -753,6 +754,7 @@ erDiagram
         TEXT publish_error_message "stack trace"
         TEXT file_error_message "stack trace"
         INTEGER publish_count "incremented on file success"
+        BOOLEAN send_notification_to_parties "crown opt-in; false otherwise"
     }
     COURT_LIST_PUBLISH_STATUS ||--o| PDF_BLOB : "file_id → {file_id}.pdf"
     COURT_LIST_PUBLISH_STATUS ||--o| CATH_PAYLOAD_BLOB : "court_list_id → {id}-cath.json"
@@ -782,6 +784,7 @@ erDiagram
 | `V1003` | Allow SJP rows (nullable centre/file status, CHECK constraints, partial unique indexes) |
 | `V1004` | Allow crown `FINAL`/`FIRM`/`WARN` rows without a file status |
 | `V1005` | Allow crown `DRAFT` rows without a file status (DRAFT is now published like `FINAL`) |
+| `V1006` | Add `send_notification_to_parties` (crown publish opt-in, default `false`) |
 
 ---
 

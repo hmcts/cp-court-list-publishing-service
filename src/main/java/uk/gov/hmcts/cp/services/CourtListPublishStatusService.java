@@ -236,6 +236,8 @@ public class CourtListPublishStatusService {
                 .lastUpdated(lastUpdated)
                 .fileUrl(entity.getFileUrl())
                 .fileId(entity.getFileId())
+                .publishCount(entity.getPublishCount())
+                .sendNotificationToParties(entity.isSendNotificationToParties())
                 .publishErrorMessage(entity.getPublishErrorMessage())
                 .fileErrorMessage(entity.getFileErrorMessage())
                 .publishDate(entity.getPublishDate())

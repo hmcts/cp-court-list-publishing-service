@@ -60,6 +60,8 @@ class CourtListPublishStatusServiceTest {
         assertThat(result.getCourtCentreId()).isEqualTo(courtCentreId);
         assertThat(result.getPublishStatus()).isEqualTo(Status.REQUESTED);
         assertThat(result.getCourtListType()).isEqualTo(CourtListType.PUBLIC);
+        assertThat(result.getPublishCount()).isZero();
+        assertThat(result.getSendNotificationToParties()).isFalse();
         verify(repository).getByCourtListId(courtListId);
     }
 
@@ -74,10 +76,14 @@ class CourtListPublishStatusServiceTest {
         entity.setFileUrl("https://files/" + fileId + ".pdf");
         entity.setFileId(fileId);
         entity.setPublishDate(LocalDate.of(2026, 6, 9));
+        entity.setPublishCount(3);
+        entity.setSendNotificationToParties(true);
         when(repository.getByCourtListId(courtListId)).thenReturn(entity);
 
         CourtListPublishResponse result = service.getByCourtListId(courtListId);
 
+        assertThat(result.getPublishCount()).isEqualTo(3);
+        assertThat(result.getSendNotificationToParties()).isTrue();
         assertThat(result.getPublishErrorMessage()).isEqualTo("publish error");
         assertThat(result.getFileErrorMessage()).isEqualTo("file error");
         assertThat(result.getPublishStatus()).isEqualTo(Status.SUCCESSFUL);
