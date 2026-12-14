@@ -20,6 +20,9 @@ import uk.gov.hmcts.cp.openapi.model.CourtListType;
 import uk.gov.hmcts.cp.openapi.model.Status;
 import uk.gov.hmcts.cp.services.CourtListPublishStatusService;
 import uk.gov.hmcts.cp.services.CourtListTaskTriggerService;
+import uk.gov.hmcts.cp.services.ReferenceDataService;
+import uk.gov.hmcts.cp.services.ReferenceDataUnavailableException;
+import uk.gov.hmcts.cp.models.CourtCentreData;
 import uk.gov.hmcts.cp.services.crown.CrownCourtListPublishService;
 import uk.gov.hmcts.cp.services.sjp.SjpCourtListPublishService;
 import uk.gov.hmcts.cp.services.sjp.SjpCourtListPublishService.SjpPublishResult;
@@ -30,6 +33,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import uk.gov.hmcts.cp.openapi.model.PublishCourtListRequest;
@@ -70,6 +74,9 @@ class CourtListPublishControllerTest {
     @Mock
     private CrownCourtListPublishService crownCourtListPublishService;
 
+    @Mock
+    private ReferenceDataService referenceDataService;
+
     @InjectMocks
     private CourtListPublishController controller;
 
@@ -106,6 +113,86 @@ class CourtListPublishControllerTest {
 
         verify(service, never()).createOrUpdate(any(), any(), any(), any());
         verify(courtListTaskTriggerService, never()).triggerCourtListTask(any(), any());
+    }
+
+    @Test
+    void publishCourtList_shouldPublishACrownCourtsOnlinePublicListThroughTheCrownService() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        CourtCentreData crownCourt = CourtCentreData.builder().oucodeL1Code("C").courtIdNumeric("001").build();
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenReturn(Optional.of(crownCourt));
+        UUID courtListId = UUID.randomUUID();
+        when(crownCourtListPublishService.publish(request, "test-user-id", crownCourt))
+                .thenReturn(CourtListPublishResponse.builder().courtListId(courtListId).courtCentreId(request.getCourtCentreId())
+                        .courtListType(CourtListType.ONLINE_PUBLIC).publishStatus(Status.REQUESTED).build());
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courtListId").value(courtListId.toString()));
+
+        verify(service, never()).createOrUpdate(any(), any(), any(), any());
+        verify(courtListTaskTriggerService, never()).triggerCourtListTask(any(), any());
+    }
+
+    @Test
+    void publishCourtList_shouldKeepAMagistratesCourtsOnlinePublicListOnTheStandardFlow() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenReturn(Optional.of(CourtCentreData.builder().oucodeL1Code("B").build()));
+        when(service.createOrUpdate(any(), any(), any(), any()))
+                .thenReturn(toResponse(createEntity(UUID.randomUUID(), request.getCourtCentreId(), CourtListType.ONLINE_PUBLIC)));
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+        verify(service).createOrUpdate(eq(request.getCourtCentreId()), eq(CourtListType.ONLINE_PUBLIC), any(), any());
+        verify(courtListTaskTriggerService).triggerCourtListTask(any(), eq("test-user-id"));
+        verifyNoInteractions(crownCourtListPublishService);
+    }
+
+    @Test
+    void publishCourtList_shouldKeepAnOnlinePublicListOfACourtCentreReferenceDataDoesNotKnowOnTheStandardFlow() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenReturn(Optional.empty());
+        when(service.createOrUpdate(any(), any(), any(), any()))
+                .thenReturn(toResponse(createEntity(UUID.randomUUID(), request.getCourtCentreId(), CourtListType.ONLINE_PUBLIC)));
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+        verify(service).createOrUpdate(eq(request.getCourtCentreId()), eq(CourtListType.ONLINE_PUBLIC), any(), any());
+        verifyNoInteractions(crownCourtListPublishService);
+    }
+
+    @Test
+    void publishCourtList_shouldRefuseAnOnlinePublicListWhileReferenceDataIsUnavailable() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenThrow(new ReferenceDataUnavailableException("Reference data did not answer", new RuntimeException("timeout")));
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isServiceUnavailable());
+
+        verify(service, never()).createOrUpdate(any(), any(), any(), any());
+        verify(courtListTaskTriggerService, never()).triggerCourtListTask(any(), any());
+        verifyNoInteractions(crownCourtListPublishService);
     }
 
     @Test

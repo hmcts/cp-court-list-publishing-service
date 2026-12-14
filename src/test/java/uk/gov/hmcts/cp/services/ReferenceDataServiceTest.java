@@ -7,8 +7,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 import uk.gov.hmcts.cp.models.CourtCentreData;
 import uk.gov.hmcts.cp.models.OuCourtroomsResponse;
@@ -18,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -119,6 +124,38 @@ class ReferenceDataServiceTest {
         Optional<CourtCentreData> result = referenceDataService.getCourtCenterDataByCourtId("325", "system-user");
 
         assertThat(result).isEmpty();
+    }
+
+    @Test
+    void findCourtCentreByCourtCentreId_returnsData_whenApiReturnsSuccess() {
+        CourtCentreData expected = CourtCentreData.builder().oucodeL1Code("C").courtIdNumeric("001").build();
+        when(restTemplate.exchange(any(), eq(HttpMethod.GET), any(HttpEntity.class), eq(OuCourtroomsResponse.class)))
+                .thenReturn(ResponseEntity.ok(new OuCourtroomsResponse(List.of(expected))));
+
+        assertThat(referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user"))
+                .contains(expected);
+    }
+
+    @Test
+    void findCourtCentreByCourtCentreId_returnsEmpty_whenReferenceDataHasNoSuchCourtCentre() {
+        when(restTemplate.exchange(any(), eq(HttpMethod.GET), any(HttpEntity.class), eq(OuCourtroomsResponse.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.NOT_FOUND, "Not Found", null, null, null))
+                .thenReturn(ResponseEntity.ok(new OuCourtroomsResponse(List.of())));
+
+        assertThat(referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user")).isEmpty();
+        assertThat(referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user")).isEmpty();
+    }
+
+    @Test
+    void findCourtCentreByCourtCentreId_throws_whenReferenceDataCannotBeAsked() {
+        when(restTemplate.exchange(any(), eq(HttpMethod.GET), any(HttpEntity.class), eq(OuCourtroomsResponse.class)))
+                .thenThrow(new ResourceAccessException("Connection refused"))
+                .thenThrow(HttpServerErrorException.create(HttpStatus.SERVICE_UNAVAILABLE, "Unavailable", null, null, null));
+
+        assertThatThrownBy(() -> referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user"))
+                .isInstanceOf(ReferenceDataUnavailableException.class).hasMessageContaining("Connection refused");
+        assertThatThrownBy(() -> referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user"))
+                .isInstanceOf(ReferenceDataUnavailableException.class);
     }
 
     @Test

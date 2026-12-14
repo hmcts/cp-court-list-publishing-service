@@ -14,9 +14,10 @@ import uk.gov.hmcts.cp.services.ReferenceDataService;
 import static uk.gov.hmcts.cp.config.AppConstant.ALERT_PATTERN;
 
 /**
- * Publishes a Crown Court list to CaTH as a PDDA list (FINAL and DRAFT → daily list, FIRM → firm list, WARN →
- * advance/warned list). Called by {@code CourtListPublishController.publishCourtList} for
- * {@code POST /api/court-list-publish/publish} requests whose courtListType is one of those.
+ * Publishes a Crown Court list to CaTH: FINAL and DRAFT as the PDDA daily list, FIRM as the firm list, WARN as the
+ * advance (warned) list, and ONLINE_PUBLIC as the online public list ({@code MAGISTRATES_PUBLIC_LIST}). Called by
+ * {@code CourtListPublishController.publishCourtList} for {@code POST /api/court-list-publish/publish} requests with
+ * one of the PDDA types, or with ONLINE_PUBLIC for a Crown Court.
  *
  * <p>Checks the request (list type, dates per {@link CrownPublishRequest}, and that the court centre is a Crown Court
  * with a numeric court id in reference data), records the publish as REQUESTED and queues the task that publishes it.
@@ -44,18 +45,27 @@ public class CrownCourtListPublishService {
      * @return the publish status row
      */
     public CourtListPublishResponse publish(final CourtListPublishRequest request, final String userId) {
-        final CrownListType listType = CrownListType.from(request.getCourtListType())
-                .orElseThrow(() -> badRequest("courtListType " + request.getCourtListType()
-                        + " cannot be published as a crown list; use FINAL, DRAFT, FIRM or WARN"));
-        try {
-            CrownPublishRequest.validateDates(listType, request.getStartDate(), request.getEndDate());
-        } catch (IllegalArgumentException e) {
-            throw badRequest(e.getMessage());
-        }
-        if (request.getCourtCentreId() == null) {
-            throw badRequest("courtCentreId is required");
-        }
-        final CourtCentreData courtCentre = crownCourtCentre(request.getCourtCentreId().toString(), userId);
+        final CrownListType listType = listType(request);
+        final String courtCentreId = requireCourtCentreId(request);
+        final CourtCentreData courtCentre = referenceDataService.getCourtCenterDataByCourtCentreId(courtCentreId, userId)
+                .orElseThrow(() -> badRequest("Court centre " + courtCentreId + " was not found in reference data"));
+        return publish(request, userId, listType, courtCentre);
+    }
+
+    /**
+     * As {@link #publish(CourtListPublishRequest, String)}, with the court centre's reference data the caller has
+     * already fetched (the controller fetches it to tell a Crown Court's ONLINE_PUBLIC list from a magistrates' one).
+     */
+    public CourtListPublishResponse publish(final CourtListPublishRequest request, final String userId,
+                                            final CourtCentreData courtCentre) {
+        final CrownListType listType = listType(request);
+        requireCourtCentreId(request);
+        return publish(request, userId, listType, courtCentre);
+    }
+
+    private CourtListPublishResponse publish(final CourtListPublishRequest request, final String userId,
+                                             final CrownListType listType, final CourtCentreData courtCentre) {
+        checkCrownCourt(request.getCourtCentreId().toString(), courtCentre);
         final boolean sendNotificationToParties = Boolean.TRUE.equals(request.getSendNotificationToParties());
 
         final CourtListPublishResponse response;
@@ -83,17 +93,34 @@ public class CrownCourtListPublishService {
         return response;
     }
 
-    /** The court centre's reference data: it must be a Crown Court with the numeric court id CaTH files lists under. */
-    private CourtCentreData crownCourtCentre(String courtCentreId, String userId) {
-        final CourtCentreData courtCentre = referenceDataService.getCourtCenterDataByCourtCentreId(courtCentreId, userId)
-                .orElseThrow(() -> badRequest("Court centre " + courtCentreId + " was not found in reference data"));
+    /** The crown list type, with its dates checked. */
+    private static CrownListType listType(final CourtListPublishRequest request) {
+        final CrownListType listType = CrownListType.from(request.getCourtListType())
+                .orElseThrow(() -> badRequest("courtListType " + request.getCourtListType()
+                        + " cannot be published as a crown list; use FINAL, DRAFT, FIRM, WARN or ONLINE_PUBLIC"));
+        try {
+            CrownPublishRequest.validateDates(listType, request.getStartDate(), request.getEndDate());
+        } catch (IllegalArgumentException e) {
+            throw badRequest(e.getMessage());
+        }
+        return listType;
+    }
+
+    private static String requireCourtCentreId(final CourtListPublishRequest request) {
+        if (request.getCourtCentreId() == null) {
+            throw badRequest("courtCentreId is required");
+        }
+        return request.getCourtCentreId().toString();
+    }
+
+    /** The court centre must be a Crown Court with the numeric court id CaTH files lists under. */
+    private static void checkCrownCourt(final String courtCentreId, final CourtCentreData courtCentre) {
         if (!CROWN_COURT_OU_LEVEL_1_CODE.equalsIgnoreCase(courtCentre.getOucodeL1Code())) {
             throw badRequest("Court centre " + courtCentreId + " is not a Crown Court");
         }
         if (courtCentre.getCourtIdNumeric() == null || courtCentre.getCourtIdNumeric().isBlank()) {
             throw badRequest("Court centre " + courtCentreId + " has no numeric court id in reference data");
         }
-        return courtCentre;
     }
 
     private static ResponseStatusException badRequest(String message) {

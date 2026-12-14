@@ -1,0 +1,16 @@
+{
+  "request": {
+    "method": "GET",
+    "urlPath": "/referencedata-query-api/query/api/rest/referencedata/courtrooms",
+    "queryParameters": {
+      "courtCentreId": {
+        "equalTo": "cc000000-0000-0000-0000-0000000000ff"
+      }
+    }
+  },
+  "response": {
+    "status": 503,
+    "body": "Reference data is down"
+  },
+  "priority": 1
+}

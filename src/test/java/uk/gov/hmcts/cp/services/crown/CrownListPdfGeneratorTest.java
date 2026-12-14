@@ -56,6 +56,8 @@ class CrownListPdfGeneratorTest {
 
     @ParameterizedTest
     @CsvSource({
+            "ONLINE_PUBLIC, false, CrownOnlinePublicCourtList",
+            "ONLINE_PUBLIC, true,  CrownOnlinePublicCourtListWelsh",
             "DAILY, false, CrownDailyList",
             "DAILY, true,  CrownDailyListWelsh",
             "DRAFT, false, CrownDailyList",

@@ -72,6 +72,22 @@ class CrownListStatusServiceTest {
     }
 
     @Test
+    void createsACrownCourtsOnlinePublicRowWithFileStatusRequested() {
+        LocalDate day = LocalDate.of(2026, 12, 14);
+        when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, day, CourtListType.ONLINE_PUBLIC))
+                .thenReturn(Optional.empty());
+        when(courtListPublishStatusService.findPublishStatus(any(UUID.class), isNull(), isNull(), isNull()))
+                .thenReturn(List.of(new CourtListPublishResponse()));
+
+        service.requestPublish(COURT_CENTRE_ID, CourtListType.ONLINE_PUBLIC, day, false);
+
+        ArgumentCaptor<CourtListStatusEntity> saved = ArgumentCaptor.forClass(CourtListStatusEntity.class);
+        verify(repository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getPublishStatus()).isEqualTo(Status.REQUESTED);
+        assertThat(saved.getValue().getFileStatus()).isEqualTo(Status.REQUESTED);
+    }
+
+    @Test
     void aFinishedPublishIsRequestedAgainOnTheSameRow() {
         CourtListStatusEntity row = row(Status.SUCCESSFUL, Instant.now());
         row.setSendNotificationToParties(true);

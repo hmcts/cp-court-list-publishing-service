@@ -98,6 +98,9 @@ public class CrownListTransformer {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(payload, "payload");
         CrownListType type = request.listType();
+        if (!type.pdda()) {
+            throw new IllegalArgumentException(type.courtListType() + " is not published to CaTH as a PDDA list");
+        }
         boolean welsh = Boolean.TRUE.equals(payload.isWelsh());
         Build build = new Build(type, welsh);
 

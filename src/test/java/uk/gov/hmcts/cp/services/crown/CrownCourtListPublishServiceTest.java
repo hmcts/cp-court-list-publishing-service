@@ -66,6 +66,29 @@ class CrownCourtListPublishServiceTest {
         verifyNoInteractions(statusUpdater);
     }
 
+    @Test
+    void publishesACrownCourtsOnlinePublicListWithTheCourtCentreTheCallerFetched() {
+        UUID courtListId = UUID.randomUUID();
+        CourtListPublishResponse expected = response(courtListId, CourtListType.ONLINE_PUBLIC);
+        when(statusService.requestPublish(COURT_CENTRE_ID, CourtListType.ONLINE_PUBLIC, MONDAY, false)).thenReturn(expected);
+
+        assertThat(service.publish(request(CourtListType.ONLINE_PUBLIC, MONDAY, MONDAY), USER_ID, CROWN_COURT))
+                .isSameAs(expected);
+
+        verify(taskTrigger).queue(new CrownPublishRequest(courtListId, COURT_CENTRE_ID, CrownListType.ONLINE_PUBLIC,
+                MONDAY, MONDAY, USER_ID, "001", "0113 306 2800"));
+        verifyNoInteractions(referenceDataService);
+    }
+
+    @Test
+    void rejectsAGivenCourtCentreThatIsNotACrownCourt() {
+        CourtCentreData magistrates = CourtCentreData.builder().oucodeL1Code("B").courtIdNumeric("415").build();
+
+        assertStatus(() -> service.publish(request(CourtListType.ONLINE_PUBLIC, MONDAY, MONDAY), USER_ID, magistrates),
+                HttpStatus.BAD_REQUEST);
+        verifyNothingRecorded();
+    }
+
     @ParameterizedTest
     @CsvSource(value = {"true, true", "false, false", "null, false"}, nullValues = "null")
     void recordsWhetherTheUserOptedInToNotifyingTheParties(Boolean requested, boolean recorded) {
@@ -110,14 +133,14 @@ class CrownCourtListPublishServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = CourtListType.class, names = {"FINAL", "DRAFT", "FIRM", "WARN"}, mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = CourtListType.class, names = {"FINAL", "DRAFT", "FIRM", "WARN", "ONLINE_PUBLIC"}, mode = EnumSource.Mode.EXCLUDE)
     void rejectsListTypesThatAreNotCrownLists(CourtListType courtListType) {
         assertStatus(() -> service.publish(request(courtListType, MONDAY, MONDAY), USER_ID), HttpStatus.BAD_REQUEST);
         verifyNothingRecorded();
     }
 
     @ParameterizedTest
-    @CsvSource({"FINAL, 2026-06-08, 2026-06-09", "DRAFT, 2026-06-08, 2026-06-09", "FIRM, 2026-06-09, 2026-06-14", "FIRM, 2026-06-08, 2026-06-15", "WARN, 2026-06-14, 2026-06-08"})
+    @CsvSource({"FINAL, 2026-06-08, 2026-06-09", "DRAFT, 2026-06-08, 2026-06-09", "FIRM, 2026-06-09, 2026-06-14", "FIRM, 2026-06-08, 2026-06-15", "WARN, 2026-06-14, 2026-06-08", "ONLINE_PUBLIC, 2026-06-08, 2026-06-09"})
     void rejectsInvalidDates(CourtListType courtListType, LocalDate startDate, LocalDate endDate) {
         assertStatus(() -> service.publish(request(courtListType, startDate, endDate), USER_ID), HttpStatus.BAD_REQUEST);
         verifyNoInteractions(referenceDataService);
@@ -165,9 +188,12 @@ class CrownCourtListPublishServiceTest {
                 e -> assertThat(e.getStatusCode()).isEqualTo(expected));
     }
 
+    private static final CourtCentreData CROWN_COURT =
+            CourtCentreData.builder().oucodeL1Code("C").courtIdNumeric("001").phone("0113 306 2800").build();
+
     private void crownCourt() {
         when(referenceDataService.getCourtCenterDataByCourtCentreId(COURT_CENTRE_ID.toString(), USER_ID))
-                .thenReturn(Optional.of(CourtCentreData.builder().oucodeL1Code("C").courtIdNumeric("001").phone("0113 306 2800").build()));
+                .thenReturn(Optional.of(CROWN_COURT));
     }
 
     private void verifyNothingRecorded() {

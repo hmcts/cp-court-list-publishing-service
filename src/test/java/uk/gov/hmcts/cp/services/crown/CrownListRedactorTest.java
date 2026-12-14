@@ -90,7 +90,7 @@ class CrownListRedactorTest {
 
     /** The PDF must never show a case the CaTH list leaves out for a restriction. */
     @ParameterizedTest
-    @EnumSource(CrownListType.class)
+    @EnumSource(value = CrownListType.class, mode = EnumSource.Mode.EXCLUDE, names = "ONLINE_PUBLIC")
     void keepsTheSameCasesAsTheCaTHList(CrownListType type) throws Exception {
         String json = payload(sitting("Court 2",
                 hearing("T20260040", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false)),
