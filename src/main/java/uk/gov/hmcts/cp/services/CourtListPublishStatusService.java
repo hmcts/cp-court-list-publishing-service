@@ -31,10 +31,11 @@ public class CourtListPublishStatusService {
     private static final Logger LOG = LoggerFactory.getLogger(CourtListPublishStatusService.class);
     private static final String ERROR_COURT_LIST_ID_REQUIRED = "Court list ID is required";
     private static final String ERROR_COURT_CENTRE_ID_REQUIRED = "Court centre ID is required";
-    private static final String ERROR_PUBLISH_STATUS_REQUIRED = "Status is required";
     private static final String ERROR_COURT_LIST_TYPE_REQUIRED = "Court list type is required";
     private static final String ERROR_ENTITY_NOT_FOUND = "Court list publish status not found";
     private static final String ERROR_START_END_DATE_MISMATCH = "Start date and end date must be the same";
+    public static final String PUBLISH_ERROR_SUMMARY = "Failed to send court list to CaTH";
+    public static final String FILE_ERROR_SUMMARY = "Failed to generate court list PDF file";
 
     private final CourtListStatusRepository repository;
 
@@ -238,10 +239,15 @@ public class CourtListPublishStatusService {
                 .fileId(entity.getFileId())
                 .publishCount(entity.getPublishCount())
                 .sendNotificationToParties(entity.isSendNotificationToParties())
-                .publishErrorMessage(entity.getPublishErrorMessage())
-                .fileErrorMessage(entity.getFileErrorMessage())
+                .publishErrorMessage(summarise(entity.getPublishErrorMessage(), PUBLISH_ERROR_SUMMARY))
+                .fileErrorMessage(summarise(entity.getFileErrorMessage(), FILE_ERROR_SUMMARY))
                 .publishDate(entity.getPublishDate())
                 .build();
+    }
+
+    /** The summary when the row records an error (its stack trace), otherwise null. */
+    private static String summarise(final String storedError, final String summary) {
+        return storedError == null || storedError.isBlank() ? null : summary;
     }
 }
 

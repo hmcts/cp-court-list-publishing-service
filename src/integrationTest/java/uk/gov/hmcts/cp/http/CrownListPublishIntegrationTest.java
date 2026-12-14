@@ -2,6 +2,7 @@ package uk.gov.hmcts.cp.http;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static uk.gov.hmcts.cp.services.CourtListPublishStatusService.FILE_ERROR_SUMMARY;
 
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -199,7 +200,21 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             JsonNode status = parseResponse(getStatusRequest(courtListId));
             assertThat(status.get("publishStatus").asText()).isEqualTo("SUCCESSFUL");
             assertThat(status.get("fileStatus").asText()).isEqualTo("FAILED");
-            assertThat(status.get("fileErrorMessage").asText()).contains("FINAL list 2026-06-09 to 2026-06-09 PDF not generated");
+            // the API gives only the summary; the DB keeps the full stack trace with the detail
+            assertThat(status.get("fileErrorMessage").asText()).isEqualTo(FILE_ERROR_SUMMARY);
+            assertThat(status.get("publishErrorMessage").isNull()).isTrue();
+            try (Connection c = connection();
+                 var ps = c.prepareStatement("SELECT file_error_message, publish_error_message "
+                         + "FROM court_list_publish_status WHERE court_list_id = ?")) {
+                ps.setObject(1, courtListId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    assertThat(rs.next()).isTrue();
+                    assertThat(rs.getString("file_error_message"))
+                            .contains("FINAL list 2026-06-09 to 2026-06-09 PDF not generated")
+                            .contains("\tat uk.gov.hmcts.cp.");
+                    assertThat(rs.getString("publish_error_message")).isNull();
+                }
+            }
             waitForCaTHRequest("DailyList", courtListId);
         } finally {
             resetWireMock();
