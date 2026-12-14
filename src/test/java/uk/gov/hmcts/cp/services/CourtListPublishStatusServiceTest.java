@@ -71,8 +71,8 @@ class CourtListPublishStatusServiceTest {
         UUID fileId = UUID.randomUUID();
         CourtListStatusEntity entity = new CourtListStatusEntity(
                 courtListId, UUID.randomUUID(), Status.SUCCESSFUL, Status.FAILED, CourtListType.FINAL, Instant.now());
-        entity.setPublishErrorMessage("publish error");
-        entity.setFileErrorMessage("file error");
+        entity.setPublishErrorMessage("java.lang.RuntimeException: publish error\n\tat uk.gov.hmcts.cp.Some.method");
+        entity.setFileErrorMessage("java.lang.RuntimeException: file error\n\tat uk.gov.hmcts.cp.Other.method");
         entity.setFileUrl("https://files/" + fileId + ".pdf");
         entity.setFileId(fileId);
         entity.setPublishDate(LocalDate.of(2026, 6, 9));
@@ -84,13 +84,28 @@ class CourtListPublishStatusServiceTest {
 
         assertThat(result.getPublishCount()).isEqualTo(3);
         assertThat(result.getSendNotificationToParties()).isTrue();
-        assertThat(result.getPublishErrorMessage()).isEqualTo("publish error");
-        assertThat(result.getFileErrorMessage()).isEqualTo("file error");
+        // the stored stack traces stay in the DB; the API returns only the summary, each in its own field
+        assertThat(result.getPublishErrorMessage()).isEqualTo(CourtListPublishStatusService.PUBLISH_ERROR_SUMMARY);
+        assertThat(result.getFileErrorMessage()).isEqualTo(CourtListPublishStatusService.FILE_ERROR_SUMMARY);
         assertThat(result.getPublishStatus()).isEqualTo(Status.SUCCESSFUL);
         assertThat(result.getFileStatus()).isEqualTo(Status.FAILED);
         assertThat(result.getFileUrl()).isEqualTo("https://files/" + fileId + ".pdf");
         assertThat(result.getFileId()).isEqualTo(fileId);
         assertThat(result.getPublishDate()).isEqualTo(LocalDate.of(2026, 6, 9));
+    }
+
+    @Test
+    void getByCourtListId_shouldReturnOnlyPublishSummary_whenOnlyPublishFailed() {
+        UUID courtListId = UUID.randomUUID();
+        CourtListStatusEntity entity = new CourtListStatusEntity(
+                courtListId, UUID.randomUUID(), Status.FAILED, Status.SUCCESSFUL, CourtListType.PUBLIC, Instant.now());
+        entity.setPublishErrorMessage("java.lang.RuntimeException: CaTH down");
+        when(repository.getByCourtListId(courtListId)).thenReturn(entity);
+
+        CourtListPublishResponse result = service.getByCourtListId(courtListId);
+
+        assertThat(result.getPublishErrorMessage()).isEqualTo(CourtListPublishStatusService.PUBLISH_ERROR_SUMMARY);
+        assertThat(result.getFileErrorMessage()).isNull();
     }
 
     @Test
