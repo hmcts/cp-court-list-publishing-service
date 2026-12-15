@@ -57,7 +57,8 @@ import java.util.TreeMap;
  *   <li>A case hearing has one case per defendant: name or organisation, offence titles, and the prosecutor. The
  *   labels of the defendant's offences' {@code reportingRestrictions} are the case's and each offence's reporting
  *   restriction details, as on a magistrates' court's online public list. An application hearing
- *   ({@code applicationReference}) has one application with its applicant, respondents and subject. A hearing with
+ *   ({@code applicationReference}) has one application with its type ({@code applicationType}, or the hearing type
+ *   while listing does not send one), applicant, respondents and subject. A hearing with
  *   neither, a court room left without hearings, and an empty list are left out.</li>
  *   <li>The venue address is the first court site's address.</li>
  * </ul>
@@ -229,13 +230,14 @@ public class CrownOnlinePublicTransformer {
         String hearingType = string(object(hearing, "hearingType"), "description");
         String applicationReference = string(hearing, "applicationReference");
         if (applicationReference != null) {
-            // listing's crown payload has no application type, so the hearing type (e.g. "Application") stands in
-            // for it; the magistrates' list sends the court application's own type
+            // the court application's own type, as the magistrates' list sends it; listing's daily list payload
+            // does not carry it yet, and until it does the hearing type (e.g. "Application") stands in for it
+            String applicationType = Optional.ofNullable(string(hearing, "applicationType")).orElse(hearingType);
             return HearingSchema.builder()
                     .hearingType(hearingType)
                     .caseList(List.of())
                     .channel(new ArrayList<>())
-                    .application(List.of(application(hearing, applicationReference, hearingType)))
+                    .application(List.of(application(hearing, applicationReference, applicationType)))
                     .build();
         }
         String caseUrn = string(object(hearing, "caseIdentifier"), "caseReference");

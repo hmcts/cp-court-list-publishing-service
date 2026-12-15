@@ -97,6 +97,18 @@ class CrownOnlinePublicTransformerTest {
     }
 
     @Test
+    void sendsTheApplicationsOwnTypeWhenListingSendsIt() throws IOException {
+        String payload = PAYLOAD.replace("\"applicationReference\": \"APP20260002\",",
+                "\"applicationReference\": \"APP20260002\", \"applicationType\": \"Application to vary bail conditions\",");
+
+        JsonNode application = document(transformer.transform(read(payload), DAY))
+                .at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings/1/hearing/0");
+
+        assertThat(application.at("/application/0/applicationType").asText()).isEqualTo("Application to vary bail conditions");
+        assertThat(application.at("/hearingType").asText()).isEqualTo("Application");
+    }
+
+    @Test
     void sendsTheReportingRestrictionsOnADefendantsOffences() throws IOException {
         JsonNode cases = document(transformer.transform(read(PAYLOAD), DAY))
                 .at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings/0/hearing/0/case");
