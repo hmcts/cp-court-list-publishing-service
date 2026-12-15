@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Builds the CaTH online public list ({@code MAGISTRATES_PUBLIC_LIST}, {@code online-public-court-list-schema.json})
@@ -48,10 +49,11 @@ import java.util.Set;
  *
  * <ul>
  *   <li>Only the sittings on the list's day are used.</li>
- *   <li>Each sitting is a court room with one session: the sitting's judiciary (the bench chairman, or else the first
- *   judge, presides), and its hearings grouped by start time. Start times are UK wall-clock times and are sent in
- *   UTC, as for a magistrates' court. The schema requires a start time, so a hearing without a readable one is left
- *   out (and logged).</li>
+ *   <li>Each court room is listed once, with one session, even when listing returns more than one sitting for it:
+ *   the judiciary of its sittings (the bench chairman, or else the first judge, presides), and its hearings grouped
+ *   by start time, earliest first. Start times are UK wall-clock times and are sent in UTC, as for a magistrates'
+ *   court. A hearing without a readable start time is listed last, in the room's last start time; a room with no
+ *   readable start time at all is left out (and logged), as the schema requires one.</li>
  *   <li>A case hearing has one case per defendant: name or organisation, offence titles, and the prosecutor. The
  *   labels of the defendant's offences' {@code reportingRestrictions} are the case's and each offence's reporting
  *   restriction details, as on a magistrates' court's online public list. An application hearing
@@ -91,26 +93,31 @@ public class CrownOnlinePublicTransformer {
     public Result transform(JsonObject payload, LocalDate day) {
         Objects.requireNonNull(payload, "payload");
         Objects.requireNonNull(day, "day");
-        List<CourtRoomSchema> courtRooms = new ArrayList<>();
-        int hearingsListed = 0;
+        // listing can return more than one sitting for a room (morning and afternoon): CaTH shows the room once
+        Map<String, List<JsonObject>> sittingsByRoom = new LinkedHashMap<>();
         for (JsonObject courtList : objects(payload, COURT_LISTS)) {
             for (JsonObject sitting : objects(courtList, SITTINGS)) {
-                if (!day.toString().equals(string(sitting, "sittingDate"))) {
-                    continue;
+                if (day.toString().equals(string(sitting, "sittingDate"))) {
+                    sittingsByRoom.computeIfAbsent(string(sitting, "courtRoomName"), room -> new ArrayList<>()).add(sitting);
                 }
-                List<Sitting> sittings = sittings(sitting, day);
-                if (sittings.isEmpty()) {
-                    continue;
-                }
-                hearingsListed += sittings.stream().mapToInt(s -> s.getHearing().size()).sum();
-                courtRooms.add(CourtRoomSchema.builder()
-                        .courtRoomName(string(sitting, "courtRoomName"))
-                        .session(List.of(SessionSchema.builder()
-                                .judiciary(judiciary(objects(sitting, "judiciary")))
-                                .sittings(sittings)
-                                .build()))
-                        .build());
             }
+        }
+        List<CourtRoomSchema> courtRooms = new ArrayList<>();
+        int hearingsListed = 0;
+        for (Map.Entry<String, List<JsonObject>> room : sittingsByRoom.entrySet()) {
+            List<JsonObject> roomSittings = room.getValue();
+            List<Sitting> sittings = sittings(room.getKey(), roomSittings, day);
+            if (sittings.isEmpty()) {
+                continue;
+            }
+            hearingsListed += sittings.stream().mapToInt(s -> s.getHearing().size()).sum();
+            courtRooms.add(CourtRoomSchema.builder()
+                    .courtRoomName(room.getKey())
+                    .session(List.of(SessionSchema.builder()
+                            .judiciary(judiciary(roomSittings.stream().flatMap(s -> objects(s, "judiciary").stream()).toList()))
+                            .sittings(sittings)
+                            .build()))
+                    .build());
         }
 
         List<CourtList> courtLists = courtRooms.isEmpty() ? List.of()
@@ -137,26 +144,44 @@ public class CrownOnlinePublicTransformer {
 
     // ---- sittings ------------------------------------------------------------------------------------------------
 
-    /** The sitting's hearings grouped by start time, in the order listing returned them. */
-    private List<Sitting> sittings(JsonObject sitting, LocalDate day) {
-        Map<String, List<HearingSchema>> byStart = new LinkedHashMap<>();
-        for (JsonObject hearing : objects(sitting, HEARINGS)) {
-            HearingSchema schema = hearing(hearing);
-            if (schema == null) {
-                continue;
+    /**
+     * The room's hearings grouped by start time, earliest first. A hearing without a readable start time is listed
+     * after the timed ones, in the last start time's group, as the PDDA lists and the PDF list it last. A room in
+     * which no hearing has a readable start time is left out (the schema requires one), and logged.
+     */
+    private List<Sitting> sittings(String courtRoomName, List<JsonObject> roomSittings, LocalDate day) {
+        // the UTC times all have the same format, so their text order is their time order
+        TreeMap<String, List<HearingSchema>> byStart = new TreeMap<>();
+        List<HearingSchema> untimed = new ArrayList<>();
+        for (JsonObject sitting : roomSittings) {
+            for (JsonObject hearing : objects(sitting, HEARINGS)) {
+                HearingSchema schema = hearing(hearing);
+                if (schema == null) {
+                    continue;
+                }
+                Optional<String> start = sittingStart(string(hearing, "startTime"), day);
+                if (start.isPresent()) {
+                    byStart.computeIfAbsent(start.get(), key -> new ArrayList<>()).add(schema);
+                } else {
+                    untimed.add(schema);
+                }
             }
-            String startTime = string(hearing, "startTime");
-            Optional<String> start = sittingStart(startTime, day);
-            if (start.isEmpty()) {
-                log.warn("Crown online public list: hearing left out, no readable start time ({})",
-                        startTime == null ? null : startTime.replace("\n", "").replace("\r", ""));
-                continue;
-            }
-            byStart.computeIfAbsent(start.get(), key -> new ArrayList<>()).add(schema);
         }
+        if (byStart.isEmpty()) {
+            if (!untimed.isEmpty()) {
+                log.warn("Crown online public list: court room {} left out, none of its {} hearings has a readable "
+                        + "start time", safe(courtRoomName), untimed.size());
+            }
+            return List.of();
+        }
+        byStart.lastEntry().getValue().addAll(untimed);
         List<Sitting> sittings = new ArrayList<>();
         byStart.forEach((start, hearings) -> sittings.add(Sitting.builder().sittingStart(start).hearing(hearings).build()));
         return sittings;
+    }
+
+    private static String safe(String value) {
+        return value == null ? null : value.replace("\n", "").replace("\r", "");
     }
 
     /**
@@ -171,13 +196,16 @@ public class CrownOnlinePublicTransformer {
         return day.atTime(time).atZone(COURT_TIME_ZONE).withZoneSameInstant(ZoneOffset.UTC).format(CATH_DATE_TIME);
     }
 
-    /** The sitting's judges; the first bench chairman presides, or the first judge when there is none. */
+    /**
+     * The room's judges, each once (a judge sitting in more than one of the room's sittings); the first bench
+     * chairman presides, or the first judge when there is none.
+     */
     private static List<Judiciary> judiciary(List<JsonObject> judges) {
         List<String> names = new ArrayList<>();
         int presiding = -1;
         for (JsonObject judge : judges) {
             String name = string(judge, "judiciaryName");
-            if (name == null) {
+            if (name == null || names.contains(name)) {
                 continue;
             }
             if (presiding < 0 && judge.getBoolean("isBenchChairman", false)) {

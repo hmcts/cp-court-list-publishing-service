@@ -149,10 +149,64 @@ class CrownOnlinePublicTransformerTest {
     void leavesOutOtherDaysAndHearingsWithoutACaseOrApplication() throws IOException {
         CrownOnlinePublicTransformer.Result result = transformer.transform(read(PAYLOAD), DAY);
 
-        assertThat(result.hearingsListed()).isEqualTo(3);
+        assertThat(result.hearingsListed()).isEqualTo(4);
         assertThat(OBJECT_MAPPER.writeValueAsString(result.document()))
-                .doesNotContain("T20260099", "Court Room 2", "No reference", "T20260098");
+                .doesNotContain("T20260099", "Court Room 2", "No reference");
         assertThat(CrownOnlinePublicTransformer.countHearings(read(PAYLOAD))).isEqualTo(6);
+    }
+
+    @Test
+    void aHearingWithoutAStartTimeIsListedLastInTheRoomsLastStartTime() throws IOException {
+        JsonNode sittings = document(transformer.transform(read(PAYLOAD), DAY))
+                .at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings");
+
+        assertThat(sittings).hasSize(2);
+        assertThat(sittings.at("/1/sittingStart").asText()).isEqualTo("2026-06-09T13:00:00.000Z");
+        assertThat(sittings.at("/1/hearing")).hasSize(2);
+        assertThat(sittings.at("/1/hearing/0/application/0/applicationReference").asText()).isEqualTo("APP20260002");
+        assertThat(sittings.at("/1/hearing/1/case/0/caseUrn").asText()).isEqualTo("T20260098");
+    }
+
+    @Test
+    void aCourtRoomWithNoReadableStartTimeIsLeftOut() {
+        String payload = sittingsPayload(sitting("Court 1", "[]", hearing("T1", null)),
+                sitting("Court 2", "[]", hearing("T2", "2026-06-09T10:00:00")));
+
+        CrownOnlinePublicTransformer.Result result = transformer.transform(read(payload), DAY);
+
+        assertThat(result.hearingsListed()).isEqualTo(1);
+        assertThat(result.document().getCourtLists().get(0).getCourtHouse().getCourtRoom())
+                .extracting(room -> room.getCourtRoomName()).containsExactly("Court 2");
+    }
+
+    @Test
+    void startTimesAreInTimeOrder() throws IOException {
+        String payload = sittingsPayload(sitting("Court 1", "[]",
+                hearing("T3", "2026-06-09T14:00:00"), hearing("T1", "2026-06-09T09:30:00"), hearing("T2", "11:00")));
+
+        JsonNode sittings = document(transformer.transform(read(payload), DAY))
+                .at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings");
+
+        assertThat(sittings.findValuesAsText("sittingStart")).containsExactly(
+                "2026-06-09T08:30:00.000Z", "2026-06-09T10:00:00.000Z", "2026-06-09T13:00:00.000Z");
+        assertThat(sittings.findValuesAsText("caseUrn")).containsExactly("T1", "T2", "T3");
+    }
+
+    @Test
+    void aCourtRoomWithMoreThanOneSittingIsListedOnce() throws IOException {
+        String judge = "{ \"judiciaryName\": \"HHJ Price\" }";
+        String payload = sittingsPayload(
+                sitting("Court 1", "[" + judge + "]", hearing("T2", "2026-06-09T14:00:00")),
+                sitting("Court 3", "[]", hearing("T3", "2026-06-09T10:00:00")),
+                sitting("Court 1", "[" + judge + ", { \"judiciaryName\": \"Recorder Lee\" }]",
+                        hearing("T1", "2026-06-09T10:00:00")));
+
+        JsonNode courtRooms = document(transformer.transform(read(payload), DAY)).at("/courtLists/0/courtHouse/courtRoom");
+
+        assertThat(courtRooms.findValuesAsText("courtRoomName")).containsExactly("Court 1", "Court 3");
+        JsonNode court1 = courtRooms.get(0).at("/session/0");
+        assertThat(court1.at("/judiciary").findValuesAsText("johKnownAs")).containsExactly("HHJ Price", "Recorder Lee");
+        assertThat(court1.at("/sittings").findValuesAsText("caseUrn")).containsExactly("T1", "T2");
     }
 
     @Test
@@ -170,7 +224,8 @@ class CrownOnlinePublicTransformerTest {
     @CsvSource({
             "2026-06-09T10:00:00, 2026-06-09, 2026-06-09T09:00:00.000Z",
             "2026-12-14T10:00:00, 2026-12-14, 2026-12-14T10:00:00.000Z",
-            "2026-06-09T09:00:00Z, 2026-06-09, 2026-06-09T09:00:00.000Z"})
+            "2026-06-09T09:00:00Z, 2026-06-09, 2026-06-09T09:00:00.000Z",
+            "10:00, 2026-06-09, 2026-06-09T09:00:00.000Z"})
     void startTimesAreUkTimesSentInUtc(String startTime, LocalDate day, String expected) {
         assertThat(CrownOnlinePublicTransformer.sittingStart(startTime, day)).contains(expected);
     }
@@ -179,6 +234,21 @@ class CrownOnlinePublicTransformerTest {
     @CsvSource(value = {"NULL", "' '", "ten am"}, nullValues = "NULL")
     void aStartTimeThatCannotBeReadHasNoSittingStart(String startTime) {
         assertThat(CrownOnlinePublicTransformer.sittingStart(startTime, DAY)).isEmpty();
+    }
+
+    private static String sittingsPayload(String... sittings) {
+        return "{\"courtLists\":[{\"sittings\":[" + String.join(",", sittings) + "]}]}";
+    }
+
+    private static String sitting(String courtRoomName, String judiciary, String... hearings) {
+        return "{\"sittingDate\":\"" + DAY + "\",\"courtRoomName\":\"" + courtRoomName + "\",\"judiciary\":"
+                + judiciary + ",\"hearings\":[" + String.join(",", hearings) + "]}";
+    }
+
+    private static String hearing(String caseReference, String startTime) {
+        return "{" + (startTime == null ? "" : "\"startTime\":\"" + startTime + "\",")
+                + "\"caseIdentifier\":{\"caseReference\":\"" + caseReference + "\"},"
+                + "\"defendants\":[{\"firstName\":\"Ann\",\"lastName\":\"Smith\"}]}";
     }
 
     private static JsonNode document(CrownOnlinePublicTransformer.Result result) throws IOException {

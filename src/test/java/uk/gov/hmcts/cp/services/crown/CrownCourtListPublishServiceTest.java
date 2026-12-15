@@ -130,6 +130,7 @@ class CrownCourtListPublishServiceTest {
         assertStatus(() -> service.publish(request(CourtListType.FINAL, MONDAY, MONDAY), USER_ID), HttpStatus.INTERNAL_SERVER_ERROR);
 
         verify(statusUpdater).markPublishFailed(courtListId, failure);
+        verify(statusUpdater).markFileFailedIfTracked(courtListId, failure);
     }
 
     @ParameterizedTest

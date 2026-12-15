@@ -5,7 +5,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.json.Json;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
-import jakarta.json.JsonValue;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -92,8 +91,9 @@ public class CrownListCaTHPublisher {
     /**
      * A Crown Court's ONLINE_PUBLIC list, built from listing's daily list payload, the payload its PDF is rendered
      * from ({@link CourtListDataService#getCrownCourtDailyListPayload}). Restricted data is removed by
-     * {@link CrownListRedactor}, so CaTH and the PDF show the same hearings; the document is built by
-     * {@link CrownOnlinePublicTransformer}, cleaned by the {@link DocumentSanitizer} as a magistrates' court's online
+     * {@link CrownListRedactor}, so CaTH and the PDF keep the same cases (CaTH also leaves out a hearing with no case
+     * or application reference, and a court room none of whose hearings has a readable start time); the document is
+     * built by {@link CrownOnlinePublicTransformer}, cleaned by the {@link DocumentSanitizer} as a magistrates' court's online
      * public list is, validated against the online public schema and sent as a {@code MAGISTRATES_PUBLIC_LIST}.
      * As for the PDDA lists, it is not sent when listing returned hearings but none of them can be published.
      */
@@ -107,7 +107,8 @@ public class CrownListCaTHPublisher {
                 onlinePublicTransformer.transform(CrownListRedactor.redact(payload), request.startDate());
         if (result.hearingsListed() == 0 && hearingsInPayload > 0) {
             throw new IllegalStateException("None of the " + hearingsInPayload + " hearings listing returned"
-                    + " can be published (restricted, on another day or without a case or application reference),"
+                    + " can be published (restricted, on another day, without a case or application reference, or in a court"
+                    + " room with no readable start time),"
                     + " so the list was not sent and the published list was left as it was");
         }
 
@@ -116,7 +117,7 @@ public class CrownListCaTHPublisher {
         jsonSchemaValidatorService.validate(body, request.listType().schema());
 
         DtsMeta dtsMeta = CaTHService.dtsMeta(request.listType().cathListType(), SENSITIVITY, request.courtIdNumeric(),
-                request.startDate(), request.endDate(), payload.get(CrownListPdfGenerator.IS_WELSH) == JsonValue.TRUE);
+                request.startDate(), request.endDate(), payload.getBoolean(CrownListPdfGenerator.IS_WELSH, false));
         log.info("Sending crown online public list to CaTH, {}, cathListType={}, courtId={}, hearings={}",
                 request.describe(), dtsMeta.getListType(), dtsMeta.getCourtId(), result.hearingsListed());
         send(body, dtsMeta, request);

@@ -159,6 +159,23 @@ class ReferenceDataServiceTest {
     }
 
     @Test
+    void findCourtCentreByCourtCentreId_passesOnAClientError_otherThanNotFound() {
+        when(restTemplate.exchange(any(), eq(HttpMethod.GET), any(HttpEntity.class), eq(OuCourtroomsResponse.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.FORBIDDEN, "Forbidden", null, null, null));
+
+        assertThatThrownBy(() -> referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user"))
+                .isInstanceOf(HttpClientErrorException.Forbidden.class);
+    }
+
+    @Test
+    void findCourtCentreByCourtCentreId_throws_whenTheUrlIsNotConfigured() {
+        ReflectionTestUtils.setField(referenceDataService, "commonPlatformQueryApiBaseUrl", " ");
+
+        assertThatThrownBy(() -> referenceDataService.findCourtCentreByCourtCentreId("f8254db1-1683-483e-afb3-b87fde5a0a26", "user"))
+                .isInstanceOf(ReferenceDataUnavailableException.class).hasMessageContaining("not configured");
+    }
+
+    @Test
     void getCourtCenterDataByCourtId_returnsEmpty_whenOrganisationunitsEmpty() {
         when(restTemplate.exchange(any(), eq(HttpMethod.GET), any(HttpEntity.class), eq(OuCourtroomsResponse.class)))
                 .thenReturn(ResponseEntity.ok(new OuCourtroomsResponse(List.of())));

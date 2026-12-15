@@ -9,7 +9,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
-import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import uk.gov.hmcts.cp.models.CourtCentreData;
@@ -58,14 +59,7 @@ public class ReferenceDataService {
             return Optional.empty();
         }
 
-        URI uri = UriComponentsBuilder
-                .fromUriString(commonPlatformQueryApiBaseUrl)
-                .path(COURTROOMS_PATH)
-                .queryParam("courtId", courtId)
-                .build()
-                .toUri();
-
-        return getCourtCentreData(uri, cjscppuid, "courtId", courtId);
+        return getCourtCentreData(courtroomsUri("courtId", courtId), cjscppuid, "courtId", courtId);
     }
 
     /**
@@ -86,44 +80,44 @@ public class ReferenceDataService {
             return Optional.empty();
         }
 
-        URI uri = UriComponentsBuilder
-                .fromUriString(commonPlatformQueryApiBaseUrl)
-                .path(COURTROOMS_PATH)
-                .queryParam("courtCentreId", courtCentreId)
-                .build()
-                .toUri();
-
-        return getCourtCentreData(uri, cjscppuid, "courtCentreId", courtCentreId);
+        return getCourtCentreData(courtroomsUri("courtCentreId", courtCentreId), cjscppuid, "courtCentreId", courtCentreId);
     }
 
     /**
      * As {@link #getCourtCenterDataByCourtCentreId}, but a failed call is not mistaken for an unknown court centre:
      * empty only when reference data answers that it has none (no court centre, or 404).
      *
-     * @throws ReferenceDataUnavailableException when the call fails or reference data answers with another error
+     * @throws ReferenceDataUnavailableException when reference data cannot be asked: its URL is not configured, it
+     *                                           cannot be reached, or it answers with a server error (5xx)
+     * @throws HttpClientErrorException          when reference data refuses the call with a 4xx other than 404
+     *                                           (for example 403 for the caller's CJSCPPUID)
      */
     public Optional<CourtCentreData> findCourtCentreByCourtCentreId(String courtCentreId, String cjscppuid) {
         if (courtCentreId == null || courtCentreId.isBlank()) {
             return Optional.empty();
         }
         if (commonPlatformQueryApiBaseUrl == null || commonPlatformQueryApiBaseUrl.isBlank()) {
-            log.warn("Reference data API base URL is not configured, skipping court centre lookup");
-            return Optional.empty();
+            throw new ReferenceDataUnavailableException("Reference data API base URL is not configured", null);
         }
-        URI uri = UriComponentsBuilder
-                .fromUriString(commonPlatformQueryApiBaseUrl)
-                .path(COURTROOMS_PATH)
-                .queryParam("courtCentreId", courtCentreId)
-                .build()
-                .toUri();
         try {
-            return fetchCourtCentreData(uri, cjscppuid, "courtCentreId", courtCentreId);
+            return fetchCourtCentreData(courtroomsUri("courtCentreId", courtCentreId), cjscppuid,
+                    "courtCentreId", courtCentreId);
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();
-        } catch (RestClientException e) {
+        } catch (HttpServerErrorException | ResourceAccessException e) {
+            // 5xx, and connection failures and timeouts; a 4xx other than 404 is the caller's to see
             throw new ReferenceDataUnavailableException(
                     "Reference data did not answer for court centre " + courtCentreId + ": " + e.getMessage(), e);
         }
+    }
+
+    private URI courtroomsUri(String paramName, String paramValue) {
+        return UriComponentsBuilder
+                .fromUriString(commonPlatformQueryApiBaseUrl)
+                .path(COURTROOMS_PATH)
+                .queryParam(paramName, paramValue)
+                .build()
+                .toUri();
     }
 
     /**

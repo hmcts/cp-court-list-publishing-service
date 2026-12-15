@@ -86,6 +86,8 @@ public class CrownCourtListPublishService {
             log.error("Error {} queuing crown list publish, {}, courtListId={}", ALERT_PATTERN, publish.describe(),
                     response.getCourtListId(), e);
             statusUpdater.markPublishFailed(response.getCourtListId(), e);
+            // no task will make the PDF either (only a row that has a file status, e.g. ONLINE_PUBLIC, records it)
+            statusUpdater.markFileFailedIfTracked(response.getCourtListId(), e);
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to queue the crown list publish", e);
         }
         log.info("Crown list publish requested, {}, courtListId={}, sendNotificationToParties={}", publish.describe(),

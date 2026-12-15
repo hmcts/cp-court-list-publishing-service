@@ -105,6 +105,41 @@ class CrownListStatusServiceTest {
     }
 
     @Test
+    void aRepublishDoesNotReportThePreviousPdfAsItsOwn() {
+        LocalDate day = LocalDate.of(2026, 12, 14);
+        CourtListStatusEntity row = new CourtListStatusEntity(UUID.randomUUID(), COURT_CENTRE_ID, Status.SUCCESSFUL,
+                Status.SUCCESSFUL, CourtListType.ONLINE_PUBLIC, Instant.now().minusSeconds(3600));
+        row.setFileId(UUID.randomUUID());
+        row.setFileUrl("https://blob/previous.pdf");
+        row.setFileErrorMessage("an earlier error");
+        when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, day, CourtListType.ONLINE_PUBLIC))
+                .thenReturn(Optional.of(row));
+        when(courtListPublishStatusService.findPublishStatus(row.getCourtListId(), null, null, null))
+                .thenReturn(List.of(new CourtListPublishResponse()));
+
+        service.requestPublish(COURT_CENTRE_ID, CourtListType.ONLINE_PUBLIC, day, false);
+
+        assertThat(row.getFileStatus()).isEqualTo(Status.REQUESTED);
+        assertThat(row.getFileId()).isNull();
+        assertThat(row.getFileUrl()).isNull();
+        assertThat(row.getFileErrorMessage()).isNull();
+        verify(statusUpdater).markPublishRequested(row.getCourtListId());
+    }
+
+    @Test
+    void aRepublishLeavesARowWithNoFileStatusWithoutOne() {
+        CourtListStatusEntity row = row(Status.SUCCESSFUL, Instant.now().minusSeconds(3600));
+        when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, MONDAY, CourtListType.FINAL))
+                .thenReturn(Optional.of(row));
+        when(courtListPublishStatusService.findPublishStatus(row.getCourtListId(), null, null, null))
+                .thenReturn(List.of(new CourtListPublishResponse()));
+
+        service.requestPublish(COURT_CENTRE_ID, CourtListType.FINAL, MONDAY, false);
+
+        assertThat(row.getFileStatus()).isNull();
+    }
+
+    @Test
     void refusesWhileAPublishOfTheSameListIsInProgress() {
         when(repository.lockByCourtCentreIdAndPublishDateAndCourtListType(COURT_CENTRE_ID, MONDAY, CourtListType.WARN))
                 .thenReturn(Optional.of(row(Status.REQUESTED, Instant.now().minusSeconds(30))));

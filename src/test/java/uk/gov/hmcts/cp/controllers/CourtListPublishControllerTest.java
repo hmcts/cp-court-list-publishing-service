@@ -178,6 +178,43 @@ class CourtListPublishControllerTest {
     }
 
     @Test
+    void publishCourtList_shouldKeepAnOnlinePublicListOfACrownCourtWithNoNumericCourtIdOnTheStandardFlow() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenReturn(Optional.of(CourtCentreData.builder().oucodeL1Code("C").courtIdNumeric(" ").build()));
+        when(service.createOrUpdate(any(), any(), any(), any()))
+                .thenReturn(toResponse(createEntity(UUID.randomUUID(), request.getCourtCentreId(), CourtListType.ONLINE_PUBLIC)));
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk());
+
+        verify(service).createOrUpdate(eq(request.getCourtCentreId()), eq(CourtListType.ONLINE_PUBLIC), any(), any());
+        verifyNoInteractions(crownCourtListPublishService);
+    }
+
+    @Test
+    void publishCourtList_shouldPassOnReferenceDataRefusingTheCaller() throws Exception {
+        CourtListPublishRequest request = new CourtListPublishRequest(
+                UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
+        when(referenceDataService.findCourtCentreByCourtCentreId(request.getCourtCentreId().toString(), "test-user-id"))
+                .thenThrow(org.springframework.web.client.HttpClientErrorException.create(
+                        org.springframework.http.HttpStatus.FORBIDDEN, "Forbidden", null, null, null));
+
+        mockMvc.perform(post(PUBLISH_URL)
+                        .header("CJSCPPUID", "test-user-id")
+                        .contentType(CONTENT_TYPE_APPLICATION_VND_POST)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        verify(service, never()).createOrUpdate(any(), any(), any(), any());
+        verifyNoInteractions(crownCourtListPublishService);
+    }
+
+    @Test
     void publishCourtList_shouldRefuseAnOnlinePublicListWhileReferenceDataIsUnavailable() throws Exception {
         CourtListPublishRequest request = new CourtListPublishRequest(
                 UUID.randomUUID(), LocalDate.now(), LocalDate.now(), CourtListType.ONLINE_PUBLIC, false, false);
