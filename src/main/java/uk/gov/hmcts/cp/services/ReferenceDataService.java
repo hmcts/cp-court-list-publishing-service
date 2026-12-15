@@ -8,6 +8,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import uk.gov.hmcts.cp.models.CourtCentreData;
@@ -56,14 +59,7 @@ public class ReferenceDataService {
             return Optional.empty();
         }
 
-        URI uri = UriComponentsBuilder
-                .fromUriString(commonPlatformQueryApiBaseUrl)
-                .path(COURTROOMS_PATH)
-                .queryParam("courtId", courtId)
-                .build()
-                .toUri();
-
-        return getCourtCentreData(uri, cjscppuid, "courtId", courtId);
+        return getCourtCentreData(courtroomsUri("courtId", courtId), cjscppuid, "courtId", courtId);
     }
 
     /**
@@ -84,14 +80,44 @@ public class ReferenceDataService {
             return Optional.empty();
         }
 
-        URI uri = UriComponentsBuilder
+        return getCourtCentreData(courtroomsUri("courtCentreId", courtCentreId), cjscppuid, "courtCentreId", courtCentreId);
+    }
+
+    /**
+     * As {@link #getCourtCenterDataByCourtCentreId}, but a failed call is not mistaken for an unknown court centre:
+     * empty only when reference data answers that it has none (no court centre, or 404).
+     *
+     * @throws ReferenceDataUnavailableException when reference data cannot be asked: its URL is not configured, it
+     *                                           cannot be reached, or it answers with a server error (5xx)
+     * @throws HttpClientErrorException          when reference data refuses the call with a 4xx other than 404
+     *                                           (for example 403 for the caller's CJSCPPUID)
+     */
+    public Optional<CourtCentreData> findCourtCentreByCourtCentreId(String courtCentreId, String cjscppuid) {
+        if (courtCentreId == null || courtCentreId.isBlank()) {
+            return Optional.empty();
+        }
+        if (commonPlatformQueryApiBaseUrl == null || commonPlatformQueryApiBaseUrl.isBlank()) {
+            throw new ReferenceDataUnavailableException("Reference data API base URL is not configured", null);
+        }
+        try {
+            return fetchCourtCentreData(courtroomsUri("courtCentreId", courtCentreId), cjscppuid,
+                    "courtCentreId", courtCentreId);
+        } catch (HttpClientErrorException.NotFound e) {
+            return Optional.empty();
+        } catch (HttpServerErrorException | ResourceAccessException e) {
+            // 5xx, and connection failures and timeouts; a 4xx other than 404 is the caller's to see
+            throw new ReferenceDataUnavailableException(
+                    "Reference data did not answer for court centre " + courtCentreId + ": " + e.getMessage(), e);
+        }
+    }
+
+    private URI courtroomsUri(String paramName, String paramValue) {
+        return UriComponentsBuilder
                 .fromUriString(commonPlatformQueryApiBaseUrl)
                 .path(COURTROOMS_PATH)
-                .queryParam("courtCentreId", courtCentreId)
+                .queryParam(paramName, paramValue)
                 .build()
                 .toUri();
-
-        return getCourtCentreData(uri, cjscppuid, "courtCentreId", courtCentreId);
     }
 
     /**
@@ -152,6 +178,15 @@ public class ReferenceDataService {
     }
 
     private Optional<CourtCentreData> getCourtCentreData(URI uri, String cjscppuid, String paramName, String paramValue) {
+        try {
+            return fetchCourtCentreData(uri, cjscppuid, paramName, paramValue);
+        } catch (Exception e) {
+            log.warn("Failed to fetch court centre data by {} '{}': {}", paramName, paramValue, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<CourtCentreData> fetchCourtCentreData(URI uri, String cjscppuid, String paramName, String paramValue) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("Accept", ACCEPT_OU_COURTROOMS);
         if (cjscppuid != null && !cjscppuid.isBlank()) {
@@ -159,23 +194,18 @@ public class ReferenceDataService {
         }
         HttpEntity<Void> requestEntity = new HttpEntity<>(headers);
 
-        try {
-            ResponseEntity<OuCourtroomsResponse> response = restTemplate.exchange(
-                    uri,
-                    HttpMethod.GET,
-                    requestEntity,
-                    OuCourtroomsResponse.class
-            );
-            OuCourtroomsResponse body = response.getBody();
-            if (body != null && body.getOrganisationunits() != null && !body.getOrganisationunits().isEmpty()) {
-                CourtCentreData first = body.getOrganisationunits().get(0);
-                log.info("Retrieved court centre data for {}: {}", paramName, paramValue);
-                return Optional.of(first);
-            }
-            return Optional.empty();
-        } catch (Exception e) {
-            log.warn("Failed to fetch court centre data by {} '{}': {}", paramName, paramValue, e.getMessage());
-            return Optional.empty();
+        ResponseEntity<OuCourtroomsResponse> response = restTemplate.exchange(
+                uri,
+                HttpMethod.GET,
+                requestEntity,
+                OuCourtroomsResponse.class
+        );
+        OuCourtroomsResponse body = response.getBody();
+        if (body != null && body.getOrganisationunits() != null && !body.getOrganisationunits().isEmpty()) {
+            CourtCentreData first = body.getOrganisationunits().get(0);
+            log.info("Retrieved court centre data for {}: {}", paramName, paramValue);
+            return Optional.of(first);
         }
+        return Optional.empty();
     }
 }

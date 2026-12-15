@@ -89,17 +89,29 @@ public class CourtListStatusUpdater {
         });
     }
 
+    /**
+     * As {@link #markFileFailed}, but only for a row that has a file status. A crown PDDA list's row has none until
+     * its PDF step runs, and a failure before that step leaves it without one.
+     */
+    public void markFileFailedIfTracked(UUID courtListId, Exception e) {
+        withEntity(courtListId, entity -> entity.getFileStatus() != null
+                && recordFileStatus(entity, Status.FAILED, row -> row.setFileErrorMessage(buildErrorMessage(e))));
+    }
+
     private void updateFileStatus(UUID courtListId, Status statusToRecord,
                                   Consumer<CourtListStatusEntity> details) {
-        withEntity(courtListId, entity -> {
-            if (!shouldRecord(entity.getFileStatus(), statusToRecord)) {
-                logIgnored("file", courtListId, entity.getFileStatus(), statusToRecord);
-                return false;
-            }
-            entity.setFileStatus(statusToRecord);
-            details.accept(entity);
-            return true;
-        });
+        withEntity(courtListId, entity -> recordFileStatus(entity, statusToRecord, details));
+    }
+
+    private static boolean recordFileStatus(CourtListStatusEntity entity, Status statusToRecord,
+                                            Consumer<CourtListStatusEntity> details) {
+        if (!shouldRecord(entity.getFileStatus(), statusToRecord)) {
+            logIgnored("file", entity.getCourtListId(), entity.getFileStatus(), statusToRecord);
+            return false;
+        }
+        entity.setFileStatus(statusToRecord);
+        details.accept(entity);
+        return true;
     }
 
     private static void logIgnored(String statusName, UUID courtListId,

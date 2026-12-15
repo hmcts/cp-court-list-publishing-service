@@ -29,6 +29,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.HttpServerErrorException;
 
 /**
  * {@code POST /api/court-list-publish/publish} of a crown list (courtListType FINAL, DRAFT, FIRM or WARN; the same
@@ -159,6 +160,33 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
                 .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
     }
 
+    // a Crown Court's ONLINE_PUBLIC list is built from listing's daily list payload (the restricted fixture answers for
+    // RESTRICTED_DAY), sent to CaTH as the magistrates' public list and rendered with the crown online public template
+    @Test
+    void publishesACrownCourtsOnlinePublicListAsTheMagistratesPublicList() throws Exception {
+        clearTables();
+        clearWireMockRequests(); // so the CaTH and render requests found below are this publish's own
+        ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "ONLINE_PUBLIC", RESTRICTED_DAY, RESTRICTED_DAY);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
+
+        waitForPDFGenerationFileCompletion(courtListId, FILE_COMPLETION_TIMEOUT_MS);
+
+        JsonNode status = parseResponse(getStatusRequest(courtListId));
+        assertThat(status.get("courtListType").asText()).isEqualTo("ONLINE_PUBLIC");
+        assertThat(status.get("publishStatus").asText()).isEqualTo("SUCCESSFUL");
+        assertThat(status.get("fileStatus").asText()).isEqualTo("SUCCESSFUL");
+
+        JsonNode cathRequest = waitForCaTHRequestOfType("MAGISTRATES_PUBLIC_LIST");
+        assertThat(header(cathRequest, "x-court-id")).isEqualTo("001");
+        assertThat(header(cathRequest, "x-sensitivity")).isEqualTo("PUBLIC");
+        JsonNode document = objectMapper.readTree(body(cathRequest));
+        assertThat(document.at("/courtLists/0/courtHouse/courtRoom")).isNotEmpty();
+        assertThat(body(cathRequest)).doesNotContain(RESTRICTED_VALUES).contains("OPENCASE02", "Visibledefendant", "Open offence");
+        assertThat(renderPayloadsWith("CrownOnlinePublicCourtList", "OPENCASE02")).hasSize(1)
+                .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
+    }
+
     /** Every crown download that is redacted, with the dates listing answers with the restricted fixture. */
     private static Stream<Arguments> redactedCrownDownloads() {
         return Stream.of(
@@ -260,6 +288,16 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         assertThat(sendNotificationToParties(courtListId)).isFalse();
     }
 
+    // reference-data-ou-courtrooms-unavailable.json answers 503 for this court centre: publishing it as a magistrates'
+    // list instead would send the wrong list if it were a Crown Court
+    @Test
+    void refusesAnOnlinePublicListWhileReferenceDataIsUnavailable() {
+        UUID unavailable = UUID.fromString("cc000000-0000-0000-0000-0000000000ff");
+
+        assertThatThrownBy(() -> post(unavailable, "ONLINE_PUBLIC", "2026-06-09", "2026-06-09"))
+                .isInstanceOf(HttpServerErrorException.ServiceUnavailable.class);
+    }
+
     @Test
     void rejectsACourtCentreThatIsNotACrownCourt() {
         // the default reference data stub is a magistrates' court (oucodeL1Code "B")
@@ -304,6 +342,23 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
             Thread.sleep(WIREMOCK_POLL_MS);
         }
         throw new AssertionError("No CaTH " + rootElement + " publication for courtListId " + courtListId);
+    }
+
+    /** The CaTH publication with the given {@code x-list-type}; clear the request log first, as it is not matched on the list id. */
+    private JsonNode waitForCaTHRequestOfType(String cathListType) throws Exception {
+        long deadline = System.currentTimeMillis() + CATH_BODY_WAIT_MS;
+        while (System.currentTimeMillis() < deadline) {
+            for (JsonNode entry : objectMapper.readTree(http.getForObject(WIREMOCK_ADMIN_REQUESTS, String.class)).path("requests")) {
+                JsonNode request = entry.has("request") ? entry.get("request") : entry;
+                if ("POST".equalsIgnoreCase(request.path("method").asText())
+                        && request.path("url").asText().contains(CATH_PUBLICATION_URL_PATH)
+                        && cathListType.equals(header(request, "x-list-type"))) {
+                    return request;
+                }
+            }
+            Thread.sleep(WIREMOCK_POLL_MS);
+        }
+        throw new AssertionError("No CaTH " + cathListType + " publication");
     }
 
     /** The PDF render requests sent to the document generator with the given template. */
