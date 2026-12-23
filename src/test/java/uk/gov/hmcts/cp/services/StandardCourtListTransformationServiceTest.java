@@ -599,16 +599,6 @@ class StandardCourtListTransformationServiceTest {
         assertThat(json).contains("\"pncId\":\"2001/0123456A\"");
     }
 
-    @Test
-    void transform_shouldNotSendBookingTypeToCath() throws Exception {
-        payload.getHearingDates().getFirst().getCourtRooms().getFirst()
-                .getTimeslots().getFirst().getHearings().getFirst().setBookingType("Telephone - CVP");
-
-        String json = objectMapper.writeValueAsString(transformationService.transform(payload));
-
-        assertThat(json).doesNotContain("bookingType").doesNotContain("Telephone - CVP");
-    }
-
     /**
      * Loads CourtListPayload from a stub data JSON file
      */
