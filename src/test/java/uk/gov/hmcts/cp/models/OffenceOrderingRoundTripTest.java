@@ -26,6 +26,7 @@ class OffenceOrderingRoundTripTest {
                   "timeslots": [{
                     "hearings": [{
                       "id": "hearing-1",
+                      "bookingType": "Telephone - CVP",
                       "defendants": [{
                         "offences": [
                           {"id": "offence-1", "offenceCode": "RR84113", "orderIndex": 1, "count": 0},
@@ -41,6 +42,8 @@ class OffenceOrderingRoundTripTest {
                           "offences": [{"id": "applicant-offence", "orderIndex": 2, "count": 1}]
                         }
                       }
+                    }, {
+                      "id": "hearing-without-booking-type"
                     }]
                   }]
                 }]
@@ -85,6 +88,16 @@ class OffenceOrderingRoundTripTest {
         assertThat(applicantOffence.getInt("count")).isEqualTo(1);
     }
 
+    @Test
+    void hearingKeepsBookingTypeForThePdf() throws JsonProcessingException {
+        assertThat(firstHearing(roundTrip()).getString("bookingType", null)).isEqualTo("Telephone - CVP");
+    }
+
+    @Test
+    void hearingWithoutBookingTypeOmitsTheKey() throws JsonProcessingException {
+        assertThat(hearing(roundTrip(), 1).containsKey("bookingType")).isFalse();
+    }
+
     /** Same path as the publish task: CourtListDataService reads the payload, CourtListPdfHelper writes it out. */
     private JsonObject roundTrip() throws JsonProcessingException {
         final CourtListPayload payload = ObjectMapperConfig.getObjectMapper().readValue(PAYLOAD, CourtListPayload.class);
@@ -92,9 +105,13 @@ class OffenceOrderingRoundTripTest {
     }
 
     private static JsonObject firstHearing(final JsonObject payload) {
+        return hearing(payload, 0);
+    }
+
+    private static JsonObject hearing(final JsonObject payload, final int index) {
         return payload.getJsonArray("hearingDates").getJsonObject(0)
                 .getJsonArray("courtRooms").getJsonObject(0)
                 .getJsonArray("timeslots").getJsonObject(0)
-                .getJsonArray("hearings").getJsonObject(0);
+                .getJsonArray("hearings").getJsonObject(index);
     }
 }

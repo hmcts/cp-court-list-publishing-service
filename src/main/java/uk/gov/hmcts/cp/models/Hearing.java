@@ -1,5 +1,6 @@
 package uk.gov.hmcts.cp.models;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -33,6 +34,11 @@ public class Hearing {
     
     @JsonProperty("welshHearingType")
     private String welshHearingType;
+
+    /** Booking type label printed on the Standard/Bench court list PDF. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonProperty("bookingType")
+    private String bookingType;
     
     @JsonProperty("caseNumber")
     private String caseNumber;
