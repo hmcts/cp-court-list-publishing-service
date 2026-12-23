@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -52,7 +53,7 @@ class CourtListPdfHelperTest {
         UUID result = pdfHelper.generateAndUploadPdf(payload, courtListId, CourtListType.STANDARD);
 
         assertThat(result).isEqualTo(courtListId);
-        verify(pdfGenerationService).generateAndUploadPdf(any(), eq(courtListId), eq(CourtListType.STANDARD), eq(Boolean.TRUE.equals(payload.getIsWelsh())));
+        verify(pdfGenerationService).generateAndUploadPdf(same(payloadJson), eq(courtListId), eq(CourtListType.STANDARD), eq(Boolean.TRUE.equals(payload.getIsWelsh())));
     }
 
     @Test

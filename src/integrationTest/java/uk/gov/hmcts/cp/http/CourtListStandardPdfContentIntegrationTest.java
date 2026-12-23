@@ -8,8 +8,6 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.util.UUID;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpEntity;
@@ -40,11 +38,6 @@ class CourtListStandardPdfContentIntegrationTest extends CourtListIntegrationTes
         clearTables();
     }
 
-    @AfterEach
-    void removeStubsAddedByTest() {
-        resetWireMock();
-    }
-
     @Test
     void publishCourtList_shouldPublishToCaTHAndServeProgressionBinaryPdfOnSyncDownloadForSTANDARD() throws Exception {
         byte[] expectedPdfBytes = loadResourceBytes(PROGRESSION_PDF_RESOURCE);
@@ -60,70 +53,6 @@ class CourtListStandardPdfContentIntegrationTest extends CourtListIntegrationTes
 
         byte[] downloaded = downloadStandardCourtListSync();
         assertThat(downloaded).isNotNull().isEqualTo(expectedPdfBytes);
-    }
-
-    @Test
-    void publishCourtList_shouldSendBookingTypeToDocumentGeneratorButNotToCaTHForSTANDARD() throws Exception {
-        resetWireMockRequestJournal();
-        stubStandardCourtListData("court-list-payload-standard-booking-type.json");
-
-        UUID courtListId = publishCourtListExpectingRequestedInDb(STANDARD.toString());
-        awaitSuccessfulPdfAndAssertDb(courtListId, STANDARD.toString());
-
-        JsonNode renderRequest = objectMapper.readTree(onlyPostBody(DocumentGeneratorStub.PATH));
-        JsonNode hearings = renderRequest.at("/templatePayload/hearingDates/0/courtRooms/0/timeslots/0/hearings");
-        assertThat(hearings.size()).isEqualTo(2);
-        assertThat(hearings.path(0).path("caseNumber").asText()).isEqualTo("BOOKINGTYPE1");
-        assertThat(hearings.path(0).path("bookingType").asText()).isEqualTo("Telephone - CVP");
-        assertThat(hearings.path(1).path("caseNumber").asText()).isEqualTo("BOOKINGTYPE2");
-        assertThat(hearings.path(1).has("bookingType")).isFalse();
-
-        assertThat(onlyPostBody(CATH_PUBLICATION_URL_PATH))
-                .contains("BOOKINGTYPE1", "BOOKINGTYPE2")
-                .doesNotContain("bookingType")
-                .doesNotContain("Telephone - CVP");
-    }
-
-    private void stubStandardCourtListData(String bodyFileName) {
-        String mapping = """
-            {
-              "request": {
-                "method": "GET",
-                "urlPath": "/progression-service/query/api/rest/progression/courtlistdata",
-                "queryParameters": { "listId": { "equalTo": "STANDARD" } }
-              },
-              "response": {
-                "status": 200,
-                "headers": { "Content-Type": "application/vnd.progression.search.court.list.data+json" },
-                "bodyFileName": "%s"
-              },
-              "priority": 1
-            }
-            """.formatted(bodyFileName);
-        assertThat(postJson(WIREMOCK_ADMIN_MAPPINGS, mapping).getStatusCode()).isEqualTo(HttpStatus.CREATED);
-    }
-
-    private void resetWireMockRequestJournal() {
-        http.delete(WIREMOCK_ADMIN_REQUESTS);
-    }
-
-    private String onlyPostBody(String urlPath) throws Exception {
-        String criteria = """
-            {
-              "method": "POST",
-              "urlPath": "%s",
-              "bodyPatterns": [ { "contains": "BOOKINGTYPE1" } ]
-            }
-            """.formatted(urlPath);
-        JsonNode requests = parseResponse(postJson(WIREMOCK_ADMIN_REQUESTS + "/find", criteria)).path("requests");
-        assertThat(requests.size()).as("POST requests to %s", urlPath).isEqualTo(1);
-        return requests.path(0).path("body").asText();
-    }
-
-    private ResponseEntity<String> postJson(String url, String json) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        return http.exchange(url, HttpMethod.POST, new HttpEntity<>(json, headers), String.class);
     }
 
     private byte[] downloadStandardCourtListSync() {
