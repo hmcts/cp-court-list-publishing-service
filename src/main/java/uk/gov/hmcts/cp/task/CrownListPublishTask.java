@@ -34,7 +34,8 @@ import static uk.gov.hmcts.cp.taskmanager.domain.ExecutionStatus.COMPLETED;
  * list's PDF and uploads it to blob storage ({@link CrownListPdfGenerator}),
  * recording the outcome as the row's file status, as {@link CourtListPublishAndPDFGenerationTask} does. The two steps
  * are independent: a failed or disabled CaTH publish does not stop the PDF. With blob storage switched off
- * ({@code azure.storage.enabled=false}) the file status is not changed.
+ * ({@code azure.storage.enabled=false}) no PDF is made: a row with no file status keeps none, and a row that has one
+ * (ONLINE_PUBLIC, or a list published before) is recorded as file status FAILED, so it does not stay REQUESTED.
  *
  * <p>The task always completes: a failure is recorded as publish status (or file status) FAILED, with an error
  * naming the list and its dates, and logged with {@link uk.gov.hmcts.cp.config.AppConstant#ALERT_PATTERN}.
@@ -54,6 +55,7 @@ public class CrownListPublishTask implements ExecutableTask {
     static final String COURT_TELEPHONE = "courtTelephone";
     static final String SEND_NOTIFICATION_TO_PARTIES = "sendNotificationToParties";
     static final String PUBLISHING_DISABLED = "CaTH publishing is disabled (CATH_PUBLISHING_ENABLED=false)";
+    static final String STORAGE_DISABLED = "Blob storage is disabled (AZURE_STORAGE_ENABLED=false)";
     /** Log context keys carried from the request into the task, as set by {@link TracingFilter}. */
     public static final List<String> TRACE_KEYS = List.of(TracingFilter.TRACE_ID, TracingFilter.SPAN_ID);
 
@@ -120,6 +122,8 @@ public class CrownListPublishTask implements ExecutableTask {
             log.error("Error {} reading crown list publish job, courtListId={}", ALERT_PATTERN, courtListId, e);
             if (courtListId != null) {
                 recordFailure(courtListId, e);
+                // no PDF will be made either; a row that has a file status (ONLINE_PUBLIC) must not stay REQUESTED
+                recordFileFailureIfTracked(courtListId, e);
             }
             return;
         }
@@ -147,8 +151,10 @@ public class CrownListPublishTask implements ExecutableTask {
     private void generatePdf(CrownPublishRequest request) {
         UUID courtListId = request.courtListId();
         if (pdfGenerator.isEmpty()) {
-            log.warn("Blob storage is disabled (AZURE_STORAGE_ENABLED=false): no PDF for {}, courtListId={}",
-                    request.describe(), courtListId);
+            log.warn("{}: no PDF for {}, courtListId={}", STORAGE_DISABLED, request.describe(), courtListId);
+            // a row that has a file status (ONLINE_PUBLIC, or a republished list) must not stay REQUESTED
+            recordFileFailureIfTracked(courtListId,
+                    new IllegalStateException(request.describe() + " PDF not generated: " + STORAGE_DISABLED));
             return;
         }
         try {
@@ -210,6 +216,14 @@ public class CrownListPublishTask implements ExecutableTask {
     private void recordFileFailure(UUID courtListId, Exception cause) {
         try {
             statusUpdater.markFileFailed(courtListId, cause);
+        } catch (Exception e) {
+            log.error("Error {} recording crown list PDF failure, courtListId={}", ALERT_PATTERN, courtListId, e);
+        }
+    }
+
+    private void recordFileFailureIfTracked(UUID courtListId, Exception cause) {
+        try {
+            statusUpdater.markFileFailedIfTracked(courtListId, cause);
         } catch (Exception e) {
             log.error("Error {} recording crown list PDF failure, courtListId={}", ALERT_PATTERN, courtListId, e);
         }

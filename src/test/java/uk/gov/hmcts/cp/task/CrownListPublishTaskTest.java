@@ -128,6 +128,7 @@ class CrownListPublishTaskTest {
         task.execute(execution(jobData));
 
         verify(statusUpdater).markPublishFailed(eq(courtListId), any(IllegalArgumentException.class));
+        verify(statusUpdater).markFileFailedIfTracked(eq(courtListId), any(IllegalArgumentException.class));
         verifyNoInteractions(publisher);
     }
 
@@ -257,12 +258,15 @@ class CrownListPublishTaskTest {
     }
 
     @Test
-    void leavesTheFileStatusAloneWhenBlobStorageIsDisabled() {
+    void recordsNoPdfOnlyOnARowThatHasAFileStatusWhenBlobStorageIsDisabled() {
         task.execute(execution(CrownListPublishTask.jobData(request(CrownListType.DAILY, MONDAY, MONDAY))));
 
         verify(statusUpdater).markPublishSuccessful(courtListId);
         verify(statusUpdater, never()).markFileRequested(any());
         verify(statusUpdater, never()).markFileFailed(any(), any());
+        ArgumentCaptor<Exception> recorded = ArgumentCaptor.forClass(Exception.class);
+        verify(statusUpdater).markFileFailedIfTracked(eq(courtListId), recorded.capture());
+        assertThat(recorded.getValue()).hasMessageContaining(CrownListPublishTask.STORAGE_DISABLED);
     }
 
     private CrownListPublishTask taskWithPdf(boolean cathPublishingEnabled) {

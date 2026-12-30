@@ -90,7 +90,7 @@ class CrownListRedactorTest {
 
     /** The PDF must never show a case the CaTH list leaves out for a restriction. */
     @ParameterizedTest
-    @EnumSource(CrownListType.class)
+    @EnumSource(value = CrownListType.class, mode = EnumSource.Mode.EXCLUDE, names = "ONLINE_PUBLIC")
     void keepsTheSameCasesAsTheCaTHList(CrownListType type) throws Exception {
         String json = payload(sitting("Court 2",
                 hearing("T20260040", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false)),
@@ -110,6 +110,27 @@ class CrownListRedactorTest {
         String pdf = CrownListRedactor.redact(parse(json)).toString();
 
         for (String value : new String[] {"T20260040", "T20260041", "APP20260042", "T20260043", "APP20260044", "Hidden", "Shown", "NONAME01"}) {
+            assertThat(pdf.contains(value)).as("%s in the PDF payload as in the CaTH list", value).isEqualTo(cath.contains(value));
+        }
+    }
+
+    /** As above for a Crown Court's ONLINE_PUBLIC list, which CaTH gets from the redacted PDF payload. */
+    @Test
+    void keepsTheSameCasesAsTheOnlinePublicCaTHList() {
+        JsonObject payload = payload(sitting("Court 2",
+                hearing("T20260040", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false)),
+                hearing("T20260041", null, defendant("Bob", "One", true)),
+                application("APP20260042", "\"applicant\":" + party("Dee", "Three", true)),
+                hearing("T20260043", null, defendant("Hidden", "Person", true), defendant("Shown", "Person", false),
+                        "{\"lastName\":\" \",\"restrictFromCourtList\":false,\"offences\":[{\"offenceCode\":\"NONAME01\"}]}"),
+                application("APP20260044", "\"subject\":" + party("Eve", "Four", false))));
+        JsonObject redacted = CrownListRedactor.redact(payload);
+
+        String cath = new CrownOnlinePublicTransformer().transform(redacted, LocalDate.parse(SITTING_DATE))
+                .document().toString();
+        String pdf = redacted.toString();
+
+        for (String value : new String[] {"T20260040", "T20260041", "APP20260042", "T20260043", "APP20260044", "Hidden", "Shown"}) {
             assertThat(pdf.contains(value)).as("%s in the PDF payload as in the CaTH list", value).isEqualTo(cath.contains(value));
         }
     }

@@ -98,6 +98,9 @@ public class CrownListTransformer {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(payload, "payload");
         CrownListType type = request.listType();
+        if (!type.pdda()) {
+            throw new IllegalArgumentException(type.courtListType() + " is not published to CaTH as a PDDA list");
+        }
         boolean welsh = Boolean.TRUE.equals(payload.isWelsh());
         Build build = new Build(type, welsh);
 
@@ -601,7 +604,10 @@ public class CrownListTransformer {
         return parseInt(last).orElse(0);
     }
 
-    /** Listing sends UK wall-clock times without an offset; a time with an offset is converted to UK time. */
+    /**
+     * Listing sends UK wall-clock times without an offset; a time with an offset is converted to UK time, and a time
+     * of day alone ({@code HH:mm} or {@code HH:mm:ss}) is read as UK time.
+     */
     static Optional<LocalTime> startTime(String value) {
         if (isBlank(value)) {
             return Optional.empty();
@@ -612,7 +618,12 @@ public class CrownListTransformer {
             try {
                 return Optional.of(OffsetDateTime.parse(value).atZoneSameInstant(UK).toLocalTime());
             } catch (DateTimeParseException noOffsetTime) {
-                return Optional.empty();
+                try {
+                    // a time of day alone, e.g. "10:00"
+                    return Optional.of(LocalTime.parse(value.trim()));
+                } catch (DateTimeParseException noTime) {
+                    return Optional.empty();
+                }
             }
         }
     }

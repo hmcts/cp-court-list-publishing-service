@@ -13,6 +13,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import uk.gov.hmcts.cp.config.ObjectMapperConfig;
 import uk.gov.hmcts.cp.domain.DtsMeta;
 import uk.gov.hmcts.cp.services.AzureBlobService;
+import uk.gov.hmcts.cp.services.CourtListDataService;
+import uk.gov.hmcts.cp.openapi.model.CourtListType;
 import uk.gov.hmcts.cp.services.CourtListPublisher;
 import uk.gov.hmcts.cp.services.JsonSchemaValidatorService;
 import uk.gov.hmcts.cp.services.PublicationSchema;
@@ -53,6 +55,8 @@ class CrownListCaTHPublisherTest {
     private CourtListPublisher courtListPublisher;
     @Mock
     private AzureBlobService azureBlobService;
+    @Mock
+    private CourtListDataService courtListDataService;
 
     private String listingExample;
     private UUID courtListId;
@@ -96,6 +100,41 @@ class CrownListCaTHPublisherTest {
         assertThat(dtsMeta.getContentDate()).startsWith(startDate + "T");
         assertThat(dtsMeta.getDisplayTo()).isEqualTo(displayTo);
         verify(azureBlobService).uploadJson(body.getValue(), courtListId + "-cath.json");
+    }
+
+    @Test
+    void publishesACrownCourtsOnlinePublicListAsTheMagistratesPublicList() throws IOException {
+        CrownPublishRequest request = request(CrownListType.ONLINE_PUBLIC, TUESDAY, TUESDAY, null);
+        when(courtListDataService.getCrownCourtDailyListPayload(CourtListType.ONLINE_PUBLIC,
+                request.courtCentreId().toString(), null, TUESDAY, TUESDAY, "user-id", false))
+                .thenReturn(listingExample.replace("Court 1 sits late today", "<i>Court 1</i> sits ../late"));
+        when(courtListPublisher.publish(anyString(), any(DtsMeta.class))).thenReturn(200);
+
+        publisher(new JsonSchemaValidatorService()).publish(request);
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<DtsMeta> meta = ArgumentCaptor.forClass(DtsMeta.class);
+        verify(courtListPublisher).publish(body.capture(), meta.capture());
+        JsonNode document = OBJECT_MAPPER.readTree(body.getValue());
+        assertThat(document.at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings")).isNotEmpty();
+        assertThat(meta.getValue().getListType()).isEqualTo("MAGISTRATES_PUBLIC_LIST");
+        assertThat(meta.getValue().getSensitivity()).isEqualTo("PUBLIC");
+        assertThat(meta.getValue().getCourtId()).isEqualTo("325");
+        assertThat(meta.getValue().getLanguage()).isEqualTo("WELSH");
+        verify(azureBlobService).uploadJson(body.getValue(), courtListId + "-cath.json");
+        verify(dataClient, never()).fetch(any());
+    }
+
+    @Test
+    void doesNotSendACrownCourtsOnlinePublicListWhenNoneOfItsHearingsCanBePublished() {
+        CrownPublishRequest request = request(CrownListType.ONLINE_PUBLIC, TUESDAY, TUESDAY, null);
+        when(courtListDataService.getCrownCourtDailyListPayload(any(), anyString(), any(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
+                .thenReturn(listingExample.replace("\"restrictFromCourtList\": false", "\"restrictFromCourtList\": true"));
+
+        assertThatThrownBy(() -> publisher(new JsonSchemaValidatorService()).publish(request))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("None of the 2 hearings listing returned can be published");
+        verify(courtListPublisher, never()).publish(anyString(), any());
     }
 
     @Test
@@ -193,6 +232,6 @@ class CrownListCaTHPublisherTest {
         HtmlStrippingSanitizer html = new HtmlStrippingSanitizer();
         return new CrownListCaTHPublisher(dataClient, new CrownListTransformer(),
                 new DocumentSanitizer(waf, html, new RequiredStringFieldsRegistry()), waf, html, validator,
-                courtListPublisher, Optional.of(azureBlobService));
+                courtListPublisher, Optional.of(azureBlobService), courtListDataService, new CrownOnlinePublicTransformer());
     }
 }

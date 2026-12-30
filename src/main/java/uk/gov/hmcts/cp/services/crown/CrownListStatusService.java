@@ -19,8 +19,10 @@ import java.util.UUID;
 
 /**
  * Status rows for crown list publishing, in {@code court_list_publish_status}. Only the publish status is set
- * here: a new row has no file status. {@code CrownListPublishTask} sets the file status when it makes the list's PDF
- * (FINAL, DRAFT, FIRM and WARN).
+ * here: a new row has no file status. {@code CrownListPublishTask} sets the file status when it makes the list's PDF.
+ * The exception is a Crown Court's ONLINE_PUBLIC list: the database requires a file status for that type (it is a
+ * magistrates' list type too, and V1004/V1005 exempt only the PDDA types), so its row starts with file status
+ * REQUESTED, as a magistrates' court's row does.
  *
  * <p>One row stands for one list: court centre, list type and start date. One publish of a list runs at a time:
  * the row is locked while it is checked, and a request while a publish is still {@code REQUESTED} is refused.
@@ -50,7 +52,9 @@ public class CrownListStatusService {
 
     /**
      * Finds or creates the row for the list, sets its publish status to REQUESTED and records whether the user
-     * opted in to the list being sent to the parties (each publish replaces the previous choice).
+     * opted in to the list being sent to the parties (each publish replaces the previous choice). A row that has a
+     * file status gets file status REQUESTED again, with the previous PDF's file id, URL and error cleared, so
+     * nothing reports the previous publish's PDF as this one's.
      *
      * @throws CrownPublishInProgressException when a publish of the same list is still in progress
      */
@@ -64,6 +68,13 @@ public class CrownListStatusService {
                     }
                     // the row is locked and managed, so the change is saved with the transaction
                     existing.setSendNotificationToParties(sendNotificationToParties);
+                    if (existing.getFileStatus() != null) {
+                        // the previous publish's PDF is replaced: until the new one is stored, nothing may point at it
+                        existing.setFileStatus(Status.REQUESTED);
+                        existing.setFileId(null);
+                        existing.setFileUrl(null);
+                        existing.setFileErrorMessage(null);
+                    }
                     statusUpdater.markPublishRequested(existing.getCourtListId());
                     return existing.getCourtListId();
                 })
@@ -73,8 +84,9 @@ public class CrownListStatusService {
 
     private UUID create(UUID courtCentreId, CourtListType courtListType, LocalDate startDate,
                         boolean sendNotificationToParties) {
+        Status fileStatus = courtListType == CourtListType.ONLINE_PUBLIC ? Status.REQUESTED : null;
         CourtListStatusEntity row = new CourtListStatusEntity(
-                UUID.randomUUID(), courtCentreId, Status.REQUESTED, null, courtListType, Instant.now());
+                UUID.randomUUID(), courtCentreId, Status.REQUESTED, fileStatus, courtListType, Instant.now());
         row.setPublishDate(startDate);
         row.setSendNotificationToParties(sendNotificationToParties);
         try {

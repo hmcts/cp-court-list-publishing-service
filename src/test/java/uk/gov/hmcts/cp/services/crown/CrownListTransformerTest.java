@@ -26,10 +26,12 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 class CrownListTransformerTest {
@@ -47,7 +49,7 @@ class CrownListTransformerTest {
     // ---- schema conformance ----------------------------------------------------------------------------------
 
     @ParameterizedTest
-    @EnumSource(CrownListType.class)
+    @EnumSource(value = CrownListType.class, mode = EnumSource.Mode.EXCLUDE, names = "ONLINE_PUBLIC")
     void listingExampleBecomesASchemaValidCaTHDocument(CrownListType type) throws IOException {
         CrownListTransformer.Result result = transformer.transform(request(type), listingExample());
 
@@ -231,10 +233,19 @@ class CrownListTransformerTest {
                 List.of(defendant("Hidden", "Person", true), defendant("Shown", "Person", false)), null, null, null, null, null);
         CrownListPayload payload = payload(sitting(TUESDAY, "Court 2", restrictedHearing, allDefendantsRestricted, restrictedApplicant, mixed));
 
-        for (CrownListType type : CrownListType.values()) {
+        for (CrownListType type : Arrays.stream(CrownListType.values()).filter(CrownListType::pdda).toList()) {
             String document = transformer.transform(request(type), payload).document().toString();
             assertThat(document).doesNotContain("T20260040", "T20260041", "APP20260042", "Hidden").contains("T20260043", "Shown");
         }
+    }
+
+    @Test
+    void refusesAListThatIsNotAPddaList() {
+        CrownListPayload payload = payload(sitting(TUESDAY, "Court 2"));
+
+        assertThatThrownBy(() -> transformer.transform(request(CrownListType.ONLINE_PUBLIC), payload))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("ONLINE_PUBLIC is not published to CaTH as a PDDA list");
     }
 
     @Test

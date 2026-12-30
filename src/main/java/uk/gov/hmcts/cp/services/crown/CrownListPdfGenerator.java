@@ -21,7 +21,8 @@ import java.util.UUID;
 /**
  * Generates the PDF of a crown court list and uploads it to blob storage as {@code {courtListId}.pdf}, as
  * {@code CourtListPublishAndPDFGenerationTask} does for the other lists. Every crown list type has a template:
- * {@code CrownDailyList} for FINAL and DRAFT, {@code CrownFirmList} for FIRM and {@code CrownAdvanceList} for WARN.
+ * {@code CrownDailyList} for FINAL and DRAFT, {@code CrownFirmList} for FIRM, {@code CrownAdvanceList} for WARN and
+ * {@code CrownOnlinePublicCourtList} for a Crown Court's ONLINE_PUBLIC list.
  *
  * <p>The PDF is rendered from listing's daily list payload ({@code dailylistpayload}, Accept
  * {@code application/vnd.listing.search.daily.list.payload+json}), the same payload and templates as the crown
@@ -39,7 +40,8 @@ public class CrownListPdfGenerator {
             CrownListType.DAILY, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.DRAFT, new TemplateInfo("CrownDailyList", "CrownDailyListWelsh"),
             CrownListType.FIRM, new TemplateInfo("CrownFirmList", "CrownFirmListWelsh"),
-            CrownListType.WARNED, new TemplateInfo("CrownAdvanceList", "CrownAdvanceListWelsh"));
+            CrownListType.WARNED, new TemplateInfo("CrownAdvanceList", "CrownAdvanceListWelsh"),
+            CrownListType.ONLINE_PUBLIC, new TemplateInfo("CrownOnlinePublicCourtList", "CrownOnlinePublicCourtListWelsh"));
 
     private final CourtListDataService courtListDataService;
     private final DocumentGeneratorClient documentGeneratorClient;

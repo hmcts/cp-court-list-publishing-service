@@ -142,6 +142,29 @@ class CourtListStatusUpdaterTest {
         assertThat(entity.getFileStatus()).isEqualTo(Status.FAILED);
         assertThat(entity.getFileErrorMessage()).contains("PDF upload failed");
     }
+
+    @Test
+    void markFileFailedIfTracked_recordsFailure_whenTheRowHasAFileStatus() {
+        CourtListStatusEntity entity = entityWith(Status.FAILED, Status.REQUESTED);
+
+        updater.markFileFailedIfTracked(courtListId, new RuntimeException("task not queued"));
+
+        assertThat(entity.getFileStatus()).isEqualTo(Status.FAILED);
+        assertThat(entity.getFileErrorMessage()).contains("task not queued");
+        verify(repository).save(entity);
+    }
+
+    @Test
+    void markFileFailedIfTracked_leavesARowWithNoFileStatusWithoutOne() {
+        CourtListStatusEntity entity = entityWith(Status.FAILED, null);
+
+        updater.markFileFailedIfTracked(courtListId, new RuntimeException("task not queued"));
+
+        assertThat(entity.getFileStatus()).isNull();
+        assertThat(entity.getFileErrorMessage()).isNull();
+        verify(repository, never()).save(any());
+    }
+
     @Test
     void markFileRequested_reopensTheFileStatusOverAPreviousSuccessAndClearsTheError() {
         CourtListStatusEntity entity = entityWith(Status.SUCCESSFUL, Status.SUCCESSFUL);

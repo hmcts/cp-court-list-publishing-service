@@ -10,7 +10,8 @@ import java.util.UUID;
  * One crown court list to publish to CaTH. The list rules live here, so the controller, the task and the
  * publisher apply the same ones:
  * <ul>
- *   <li>a daily list (FINAL) covers one day: the start and end dates are equal;</li>
+ *   <li>a daily list (FINAL, DRAFT) and a Crown Court's ONLINE_PUBLIC list cover one day: the start and end dates
+ *   are equal;</li>
  *   <li>a firm (FIRM) or warned (WARN) list is a week commencing list: it starts on a Monday and covers at
  *   most seven days.</li>
  * </ul>

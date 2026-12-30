@@ -12,6 +12,7 @@ import uk.gov.hmcts.cp.openapi.model.PublishCourtListRequest;
 import uk.gov.hmcts.cp.openapi.model.PublishCourtListResponse;
 import uk.gov.hmcts.cp.models.CourtCentreData;
 import uk.gov.hmcts.cp.services.ReferenceDataService;
+import uk.gov.hmcts.cp.services.ReferenceDataUnavailableException;
 import uk.gov.hmcts.cp.services.courtlistdownload.CourtListDownloadException;
 import uk.gov.hmcts.cp.services.courtlistdownload.CourtListDownloadService;
 import uk.gov.hmcts.cp.services.courtlistdownload.CourtListFileResult;
@@ -34,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.client.HttpClientErrorException;
 import uk.gov.hmcts.cp.services.CourtListTaskTriggerService;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
@@ -90,8 +92,15 @@ public class CourtListPublishController implements CourtListPublishApi {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Request body is required");
         }
         // crown lists (FINAL, DRAFT, FIRM, WARN) are published to CaTH as PDDA lists, with their own status rows
-        if (CrownListType.from(request.getCourtListType()).isPresent()) {
+        if (CrownListType.from(request.getCourtListType()).filter(CrownListType::pdda).isPresent()) {
             final CourtListPublishResponse response = crownCourtListPublishService.publish(request, requireCjscppuid());
+            return ResponseEntity.ok().contentType(PUBLISH_POST_MEDIA_TYPE).body(response);
+        }
+        // a Crown Court's ONLINE_PUBLIC list is built from listing's crown payload, so it takes the crown flow too
+        final Optional<CourtCentreData> crownCourt = crownCourtOfOnlinePublicList(request);
+        if (crownCourt.isPresent()) {
+            final CourtListPublishResponse response =
+                    crownCourtListPublishService.publish(request, requireCjscppuid(), crownCourt.get());
             return ResponseEntity.ok().contentType(PUBLISH_POST_MEDIA_TYPE).body(response);
         }
 
@@ -303,9 +312,51 @@ public class CourtListPublishController implements CourtListPublishApi {
         return ResponseEntity.ok().headers(headers).body(new ByteArrayResource(result.content()));
     }
 
+    /**
+     * For an ONLINE_PUBLIC request, the court centre's reference data when it is a Crown Court ({@code oucodeL1Code}
+     * "C") with the numeric court id CaTH files its lists under; empty for any other request, a magistrates' court, a
+     * court centre reference data does not know, or a Crown Court with no numeric court id, which keep the standard
+     * flow. When reference data cannot be asked, the request is refused with 503 rather than published as a
+     * magistrates' list, which for a Crown Court would be the wrong list; when it refuses the caller (a 4xx other
+     * than 404), the request is refused with the same status.
+     */
+    private Optional<CourtCentreData> crownCourtOfOnlinePublicList(final CourtListPublishRequest request) {
+        if (request.getCourtListType() != CourtListType.ONLINE_PUBLIC || request.getCourtCentreId() == null) {
+            return Optional.empty();
+        }
+        final String courtCentreId = request.getCourtCentreId().toString();
+        final Optional<CourtCentreData> courtCentre;
+        try {
+            courtCentre = referenceDataService.findCourtCentreByCourtCentreId(courtCentreId, requireCjscppuid());
+        } catch (ReferenceDataUnavailableException e) {
+            LOG.atError().log("Reference data unavailable, cannot tell whether court centre {} is a Crown Court",
+                    Encode.forJava(courtCentreId), e);
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Reference data is unavailable, so the court centre's type cannot be checked; try again later", e);
+        } catch (HttpClientErrorException e) {
+            LOG.atWarn().log("Reference data refused the court centre {} lookup with {}",
+                    Encode.forJava(courtCentreId), e.getStatusCode());
+            throw new ResponseStatusException(e.getStatusCode(),
+                    "Reference data refused the court centre lookup (" + e.getStatusCode().value() + ")", e);
+        }
+        return courtCentre.filter(CourtListPublishController::isCrownCourt).filter(crownCourt -> {
+            if (isBlank(crownCourt.getCourtIdNumeric())) {
+                // as before the crown ONLINE_PUBLIC flow existed: the standard flow sends court id "0" for it
+                LOG.atWarn().log("Crown Court {} has no numeric court id in reference data: its ONLINE_PUBLIC list "
+                        + "takes the standard flow", Encode.forJava(courtCentreId));
+                return false;
+            }
+            return true;
+        });
+    }
+
     private static boolean isCrownCourt(CourtCentreData courtCentreData) {
         String oucodeL1Code = courtCentreData.getOucodeL1Code();
         return "C".equalsIgnoreCase(oucodeL1Code);
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }
 
