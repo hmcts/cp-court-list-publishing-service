@@ -125,6 +125,24 @@ class CrownOnlinePublicTransformerTest {
         assertThat(open.at("/reportingRestrictionDetails").isMissingNode()).isTrue();
     }
 
+    // The redactor masks a restricted defendant, so ONLINE_PUBLIC lists them as "Defendant" with no offences
+    @Test
+    void aRestrictedDefendantIsListedMasked() throws IOException {
+        String payload = PAYLOAD.replace("{ \"firstName\": \"Dafydd\", \"lastName\": \"Jones\",",
+                "{ \"firstName\": \"Dafydd\", \"lastName\": \"Jones\", \"restrictFromCourtList\": true,");
+
+        JsonNode document = document(transformer.transform(CrownListRedactor.redact(read(payload)), DAY));
+        JsonNode cases = document.at("/courtLists/0/courtHouse/courtRoom/0/session/0/sittings/0/hearing/0/case");
+
+        assertThat(document.toString()).doesNotContain("Dafydd", "Jones", "Theft", "Burglary");
+        JsonNode masked = cases.get(0).at("/party/0");
+        assertThat(masked.at("/individualDetails/individualSurname").asText()).isEqualTo("Defendant");
+        assertThat(masked.at("/individualDetails/individualForenames").isMissingNode()).isTrue();
+        assertThat(masked.at("/offence").isMissingNode()).isTrue();
+        assertThat(cases.get(0).at("/reportingRestriction").asBoolean()).isFalse();
+        assertThat(cases.get(1).at("/party/0/organisationDetails/organisationName").asText()).isEqualTo("Acme Ltd");
+    }
+
     @Test
     void listingExampleKeepsItsReportingRestriction() throws IOException {
         JsonObject payload = CrownListRedactor.redact(read(resource("crown/listing-crown-list-payload.json")));

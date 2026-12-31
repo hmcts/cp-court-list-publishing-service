@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- claude-artifact: created=2026-12-30 project=cp-court-list-publishing-service kind=report version=6 -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mask restricted defendants on Crown court lists — Implementation Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#071210; --panel:#0c1c19; --panel-2:#103029; --edge:#1d4038;
+    --txt:#9fc7bd; --txt-hi:#e8fff7; --muted:#5f857b;
+    --teal:#2fe6b6; --teal-dim:#179e7c; --cyan:#46d6ff; --gold:#ffce5c; --done:#2fe6b6; --rose:#ff6b8a;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:radial-gradient(1000px 500px at 90% -10%,rgba(47,230,182,.07),transparent),var(--bg);
+    color:var(--txt);font-family:'Manrope',system-ui,sans-serif;font-size:15px;line-height:1.65}
+  .wrap{max-width:940px;margin:0 auto;padding:44px 24px 110px}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  header{margin-bottom:40px}
+  .kicker{font:700 11px/1 'JetBrains Mono',monospace;letter-spacing:3px;text-transform:uppercase;color:var(--teal-dim)}
+  h1{color:var(--txt-hi);font-size:clamp(26px,4.4vw,40px);font-weight:800;letter-spacing:-.5px;margin:12px 0 8px}
+  .sub{color:var(--muted);max-width:64ch}
+
+  /* overall progress bar */
+  .overall{margin-top:24px;background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:16px 20px}
+  .overall .top{display:flex;justify-content:space-between;font-size:13px;margin-bottom:10px}
+  .overall .top b{color:var(--txt-hi)}
+  .track{height:10px;border-radius:6px;background:#0a1714;overflow:hidden;border:1px solid var(--edge)}
+  .fill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--teal-dim),var(--teal));
+    box-shadow:0 0 14px rgba(47,230,182,.5);animation:grow 1.4s ease forwards}
+  @keyframes grow{to{width:var(--w,42%)}}
+
+  /* phase timeline (HERO COMPONENT) */
+  .phase{position:relative;padding:0 0 14px 46px;margin-bottom:8px}
+  .phase::before{content:"";position:absolute;left:15px;top:6px;bottom:-8px;width:2px;background:var(--edge)}
+  .phase:last-child::before{display:none}
+  .phase>.pin{position:absolute;left:0;top:2px;width:32px;height:32px;border-radius:50%;background:var(--panel-2);
+    border:2px solid var(--teal-dim);display:grid;place-items:center;font:700 13px 'JetBrains Mono',monospace;color:var(--teal);z-index:2}
+  .phase.done>.pin{background:var(--teal);border-color:var(--teal);color:var(--bg)}
+  .phase.active>.pin{border-color:var(--teal);box-shadow:0 0 0 4px rgba(47,230,182,.15);animation:beat 2s infinite}
+  @keyframes beat{50%{box-shadow:0 0 0 8px rgba(47,230,182,.05)}}
+  .phase .card{background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:18px 20px;margin-left:4px}
+  .phase.active .card{border-color:var(--teal-dim)}
+  .ph-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+  .ph-head h3{font-size:17px;color:var(--txt-hi);font-weight:700}
+  .tag{font:600 10.5px/1 'JetBrains Mono',monospace;letter-spacing:.5px;padding:5px 9px;border-radius:20px;border:1px solid currentColor}
+  .tag.t{color:var(--cyan)} .tag.o{color:var(--gold)} .tag.d{color:var(--done)} .tag.now{color:var(--teal);background:rgba(47,230,182,.1)}
+  .ph-desc{color:var(--txt);font-size:14px;margin-bottom:14px}
+
+  /* task checklist */
+  ul.tasks{list-style:none;margin:6px 0 14px}
+  ul.tasks li{display:flex;align-items:flex-start;gap:10px;padding:6px 0;font-size:14px}
+  ul.tasks .box{width:18px;height:18px;border-radius:5px;border:1.5px solid var(--edge);flex-shrink:0;margin-top:2px;position:relative}
+  ul.tasks li.x .box{background:var(--teal);border-color:var(--teal)}
+  ul.tasks li.x .box::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:var(--bg);font-size:12px;font-weight:800}
+  ul.tasks li.x{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--teal-dim)}
+  ul.tasks li.doing .box{border-color:var(--teal);box-shadow:0 0 0 3px rgba(47,230,182,.12)}
+
+  /* gantt-style effort bars */
+  .gantt{margin-top:14px;border-top:1px dashed var(--edge);padding-top:14px}
+  .gantt .row{display:grid;grid-template-columns:130px 1fr;align-items:center;gap:14px;margin:7px 0;font-size:12.5px}
+  .gantt .lbl{color:var(--muted);font-family:'JetBrains Mono',monospace;text-align:right}
+  .gantt .bar{height:18px;border-radius:5px;background:linear-gradient(90deg,var(--teal-dim),var(--cyan));
+    display:flex;align-items:center;padding:0 8px;font:600 11px 'JetBrains Mono',monospace;color:var(--bg)}
+  .gantt .bar.warn{background:linear-gradient(90deg,#8a6a1f,var(--gold))}
+
+  .milestone{display:inline-flex;align-items:center;gap:8px;margin-top:8px;color:var(--gold);font-size:13px;font-weight:600}
+  .milestone::before{content:"◆";color:var(--gold)}
+
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--edge);color:var(--muted);
+    font:500 12px 'JetBrains Mono',monospace;letter-spacing:1px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="kicker">Implementation Plan · Decision 002 · cp-court-list-publishing-service</div>
+    <h1>Mask restricted defendants on Crown court lists</h1>
+    <p class="sub">Publish every hearing listing returns, and show each restricted party under the placeholder for its role: "Defendant", "Applicant", "Subject" or "Respondent", with Welsh texts to confirm. On a hearing marked <code>restrictFromCourtList</code>, every party is masked. Restricted offences, and a masked defendant's charges and counsel, stay hidden. This covers every Crown output. Decision: <code>002-mask-restricted-defendants-decision.html</code> v3, revised 2026-12-31. Branch: <code>team/cct-1981</code> at <code>39887db</code>. Nothing is committed.</p>
+    <div class="overall" style="--w:100%">
+      <div class="top"><span>Overall progress</span><b>100% · 12 of 12 tasks</b></div>
+      <div class="track"><div class="fill"></div></div>
+    </div>
+  </header>
+
+  <div class="phase done">
+    <div class="pin">1</div>
+    <div class="card">
+      <div class="ph-head"><h3>CaTH document: CrownListTransformer</h3><span class="tag d">Done</span></div>
+      <div class="ph-desc">Covers the FINAL and DRAFT daily list, the FIRM list and the WARN advance list sent to CaTH. Every crown PDDA schema already requires <code>IsMasked</code> and allows <code>MaskedName</code>.</div>
+      <ul class="tasks">
+        <li class="x"><span class="box"></span>Write a restricted defendant as <code>Name.CitizenNameSurname</code> = placeholder, <code>IsMasked: "yes"</code> and <code>MaskedName</code> = placeholder, with no charges and no counsel. Keep the case URN, which the hearing already shows.</li>
+        <li class="x"><span class="box"></span>Remove the restricted-hearing and <code>allPartiesRestricted</code> filters, so no hearing is left out. Mask every party of a restricted hearing, and mask restricted applicants, subjects and respondents by role (<code>MaskedPartyName</code>).</li>
+        <li class="x"><span class="box"></span>Use the Welsh placeholder when the payload is Welsh</li>
+        <li class="x"><span class="box"></span>Number the masked defendants of one hearing in listing order when there is more than one ("Defendant 1", "Defendant 2"), in the redactor and the transformer alike</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="phase done">
+    <div class="pin">2</div>
+    <div class="card">
+      <div class="ph-head"><h3>PDF, ONLINE_PUBLIC and download: CrownListRedactor</h3><span class="tag d">Done</span></div>
+      <div class="ph-desc">The redactor feeds all three outputs, so they change together. The templates print a defendant's <code>firstName</code>, <code>lastName</code>, <code>organisationName</code>, <code>defenceOrganisation</code> and <code>offences</code>. ONLINE_PUBLIC reads the same name fields.</div>
+      <ul class="tasks">
+        <li class="x"><span class="box"></span>Replace a restricted defendant with an object that holds only <code>lastName</code> = placeholder and empty <code>offences</code>. Every other field is dropped, including date of birth, address and counsel.</li>
+        <li class="x"><span class="box"></span>Stop removing hearings, sittings and court lists. Mask restricted applicants, subjects and respondents, and every party of a restricted hearing, as <code>{"lastName": role}</code>.</li>
+        <li class="x"><span class="box"></span>Use the Welsh placeholder when <code>isWelsh</code> is true</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="phase active">
+    <div class="pin">3</div>
+    <div class="card">
+      <div class="ph-head"><h3>Tests and checks</h3><span class="tag now">In progress</span></div>
+      <div class="ph-desc">This is a library-level change with no new endpoint, so the IT rule for new endpoints does not apply. The existing unit and schema tests are updated, and new tests are added.</div>
+      <ul class="tasks">
+        <li class="x"><span class="box"></span><code>CrownListTransformerTest</code>: a masked defendant on a mixed hearing, schema-valid for the daily, firm and advance lists, plus the Welsh placeholder</li>
+        <li class="x"><span class="box"></span><code>CrownListRedactorTest</code> and <code>CrownListPdfGeneratorTest</code>: the masked object holds no other personal field, and the all-restricted hearing is still removed</li>
+        <li class="x"><span class="box"></span><code>CrownOnlinePublicTransformerTest</code> / <code>CourtListDownloadServiceTest</code>: the placeholder flows through</li>
+        <li class="x"><span class="box"></span>v3 result, superseded: <code>./gradlew check</code> passed with 658 unit tests and 96 integration tests. After the 2026-12-31 revision, the existing tests are updated: the redactor, transformer, PDF, download and CaTH publisher tests, and <code>CrownListPublishIntegrationTest</code>. The CaTH-vs-PDF parity tests are kept unchanged. <code>./gradlew test</code> passes: 663 unit tests, 0 failures.</li>
+      </ul>
+      <ul class="tasks"><li class="x"><span class="box"></span>Run the integration-test stage again on the revised behaviour (<code>./gradlew check</code>): build passed, 96 of 96 integration tests passed</li></ul>
+      <span class="milestone">Ready for review. To confirm: the Welsh placeholders and, with legal, publishing hearings whose only party is restricted</span>
+    </div>
+  </div>
+
+  <footer>DECISION 002 · IMPLEMENTATION PLAN · V4 · 2026-12-31 · cp-court-list-publishing-service (team/cct-1981) · no personal data recorded</footer>
+</div>
+</body>
+</html>

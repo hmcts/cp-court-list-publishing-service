@@ -13,7 +13,6 @@ import uk.gov.hmcts.cp.models.crown.CrownListPayload.Hearing;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Judiciary;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.LinkedCase;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Offence;
-import uk.gov.hmcts.cp.models.crown.CrownListPayload.Party;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Sitting;
 
 import java.time.Clock;
@@ -47,9 +46,11 @@ import java.util.stream.Stream;
  *   <li>The list covers the requested dates: the header uses them, and sittings listing returns for other days
  *   are left out. A sitting without a date is left out of the daily and firm lists; the warned list shows it
  *   without a fixed date.</li>
- *   <li>Restricted data is never published: hearings, defendants, offences and parties with
- *   {@code restrictFromCourtList=true}, hearings whose parties are all restricted, and parties without a name
- *   are left out.</li>
+ *   <li>Restricted parties are never named, but no hearing is left out for a restriction: a restricted defendant,
+ *   applicant, subject or respondent is shown masked, under the placeholder for its role ({@link MaskedPartyName}),
+ *   with {@code IsMasked=yes} and without charges or counsel; more than one masked defendant on a hearing are
+ *   numbered in listing order ("Defendant 1", "Defendant 2"). On a hearing with {@code restrictFromCourtList=true},
+ *   every party is masked. Restricted offences of other defendants and parties without a name are left out.</li>
  *   <li>Text is used as given; it is cleaned before the payload is parsed.</li>
  * </ul>
  */
@@ -318,9 +319,12 @@ public class CrownListTransformer {
             putIfNotBlank(node, "ListNote", hearing.publicListNote());
             putIfNotEmpty(node, "Defendants", defendants(hearing, type == CrownListType.FIRM, welsh));
             ArrayNode respondents = NODES.arrayNode();
+            boolean hearingRestricted = Boolean.TRUE.equals(hearing.restrictFromCourtList());
             nullSafe(hearing.respondents()).stream()
-                    .filter(CrownListTransformer::isPublishable)
-                    .map(party -> (nullToEmpty(party.firstName()) + " " + nullToEmpty(party.lastName())).trim())
+                    .filter(Objects::nonNull)
+                    .map(party -> hearingRestricted || Boolean.TRUE.equals(party.restrictFromCourtList())
+                            ? MaskedPartyName.RESPONDENT.text(welsh)
+                            : (nullToEmpty(party.firstName()) + " " + nullToEmpty(party.lastName())).trim())
                     .filter(name -> !name.isEmpty())
                     .forEach(respondents::add);
             putIfNotEmpty(node, "Respondent", respondents);
@@ -417,27 +421,11 @@ public class CrownListTransformer {
 
     private static List<TimedHearing> publishableHearings(Sitting sitting) {
         return nullSafe(sitting.hearings()).stream()
-                .filter(hearing -> !Boolean.TRUE.equals(hearing.restrictFromCourtList()))
-                .filter(hearing -> !allPartiesRestricted(hearing))
                 .filter(CrownListTransformer::hasCaseNumber)
                 .map(hearing -> new TimedHearing(hearing, startTime(hearing.startTime())))
                 .sorted(Comparator.comparing((TimedHearing timed) -> timed.time().orElse(null),
                         Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
-    }
-
-    /**
-     * A hearing whose parties are all restricted is left out: listing it without them would still reveal the
-     * case number, prosecutor and list note of a restricted case. A hearing without parties is kept.
-     */
-    private static boolean allPartiesRestricted(Hearing hearing) {
-        List<Defendant> defendants = nullSafe(hearing.defendants());
-        if (!defendants.isEmpty()) {
-            return defendants.stream().allMatch(defendant -> Boolean.TRUE.equals(defendant.restrictFromCourtList()));
-        }
-        return Stream.of(hearing.subject(), hearing.applicant()).filter(Objects::nonNull).findFirst()
-                .map(party -> !isPublishable(party))
-                .orElse(false);
     }
 
     private static boolean hasCaseNumber(Hearing hearing) {
@@ -481,20 +469,39 @@ public class CrownListTransformer {
         return PROSECUTING_AUTHORITIES.stream().filter(organisation::equalsIgnoreCase).findFirst().orElse(OTHER_PROSECUTOR);
     }
 
-    /** The hearing's defendants; for an application hearing without defendants, its subject or else its applicant. */
+    /**
+     * The hearing's defendants; for an application hearing without defendants, its subject or else its applicant.
+     * A restricted party, or any party of a restricted hearing, is masked.
+     */
     private static ArrayNode defendants(Hearing hearing, boolean withCounsel, boolean welsh) {
         ArrayNode nodes = NODES.arrayNode();
+        boolean hearingRestricted = Boolean.TRUE.equals(hearing.restrictFromCourtList());
         List<Defendant> defendants = nullSafe(hearing.defendants());
         if (defendants.isEmpty()) {
+            MaskedPartyName role = hearing.subject() != null ? MaskedPartyName.SUBJECT : MaskedPartyName.APPLICANT;
             Stream.of(hearing.subject(), hearing.applicant()).filter(Objects::nonNull).findFirst()
-                    .filter(CrownListTransformer::isPublishable)
-                    .filter(party -> hasName(party.firstName(), party.lastName()))
-                    .ifPresent(party -> nodes.addObject().set("PersonalDetails", personalDetails(party.firstName(), party.lastName())));
+                    .ifPresent(party -> {
+                        if (hearingRestricted || Boolean.TRUE.equals(party.restrictFromCourtList())) {
+                            nodes.addObject().set("PersonalDetails", maskedPersonalDetails(role.text(welsh)));
+                        } else if (hasName(party.firstName(), party.lastName())) {
+                            nodes.addObject().set("PersonalDetails", personalDetails(party.firstName(), party.lastName()));
+                        }
+                    });
             return nodes;
         }
         String urn = hearing.caseIdentifier() == null ? null : hearing.caseIdentifier().caseReference();
+        long toMask = defendants.stream()
+                .filter(defendant -> hearingRestricted || Boolean.TRUE.equals(defendant.restrictFromCourtList())).count();
+        int number = 0;
         for (Defendant defendant : defendants) {
-            if (Boolean.TRUE.equals(defendant.restrictFromCourtList()) || !hasName(defendant.firstName(), defendant.lastName())) {
+            if (hearingRestricted || Boolean.TRUE.equals(defendant.restrictFromCourtList())) {
+                ObjectNode node = nodes.addObject();
+                node.set("PersonalDetails",
+                        maskedPersonalDetails(MaskedPartyName.DEFENDANT.text(welsh, ++number, (int) toMask)));
+                putIfNotBlank(node, "URN", urn);
+                continue;
+            }
+            if (!hasName(defendant.firstName(), defendant.lastName())) {
                 continue;
             }
             ObjectNode node = nodes.addObject();
@@ -550,6 +557,18 @@ public class CrownListTransformer {
         ObjectNode node = NODES.objectNode();
         node.set("Name", name);
         node.put("IsMasked", "no");
+        return node;
+    }
+
+    /**
+     * A restricted party: shown in place, under the placeholder for its role, so the list does not drop them silently.
+     * Their name, charges and counsel are not published. The schemas require a Name, so it carries the placeholder too.
+     */
+    private static ObjectNode maskedPersonalDetails(String placeholder) {
+        ObjectNode node = NODES.objectNode();
+        node.putObject("Name").put("CitizenNameSurname", placeholder);
+        node.put("IsMasked", "yes");
+        node.put("MaskedName", placeholder);
         return node;
     }
 
@@ -637,10 +656,6 @@ public class CrownListTransformer {
         } catch (NumberFormatException e) {
             return Optional.empty();
         }
-    }
-
-    private static boolean isPublishable(Party party) {
-        return party != null && !Boolean.TRUE.equals(party.restrictFromCourtList());
     }
 
     private static String localised(boolean welsh, String english, String welshValue) {

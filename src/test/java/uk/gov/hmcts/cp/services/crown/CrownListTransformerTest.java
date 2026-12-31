@@ -14,8 +14,10 @@ import uk.gov.hmcts.cp.models.crown.CrownListPayload.CrestCourtSite;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Defendant;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Hearing;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Judiciary;
+import uk.gov.hmcts.cp.models.crown.CrownListPayload.Offence;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Party;
 import uk.gov.hmcts.cp.models.crown.CrownListPayload.Sitting;
+import uk.gov.hmcts.cp.models.crown.CrownListPayload.StatementOfOffence;
 import uk.gov.hmcts.cp.services.JsonSchemaValidatorService;
 import uk.gov.hmcts.cp.services.PublicationSchema;
 
@@ -26,7 +28,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneOffset;
-import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -219,8 +220,11 @@ class CrownListTransformerTest {
 
     // ---- restricted and incomplete data ----------------------------------------------------------------------
 
-    @Test
-    void restrictedDataIsNeverPublished() {
+    // No hearing is left out for a restriction; restricted parties, and every party of a restricted hearing, are
+    // published masked and stay schema-valid
+    @ParameterizedTest
+    @EnumSource(value = CrownListType.class, mode = EnumSource.Mode.EXCLUDE, names = "ONLINE_PUBLIC")
+    void restrictedPartiesAreNeverNamedButTheirHearingsAreListed(CrownListType type) throws IOException {
         Hearing restrictedHearing = new Hearing("2026-06-09T09:00:00", null, true, false, null,
                 new CaseIdentifier("T20260040", null), null, List.of(defendant("Ann", "Smith", false)), null, null, null, null, null);
         Hearing allDefendantsRestricted = new Hearing("2026-06-09T10:00:00", null, false, false, "note",
@@ -233,10 +237,90 @@ class CrownListTransformerTest {
                 List.of(defendant("Hidden", "Person", true), defendant("Shown", "Person", false)), null, null, null, null, null);
         CrownListPayload payload = payload(sitting(TUESDAY, "Court 2", restrictedHearing, allDefendantsRestricted, restrictedApplicant, mixed));
 
-        for (CrownListType type : Arrays.stream(CrownListType.values()).filter(CrownListType::pdda).toList()) {
-            String document = transformer.transform(request(type), payload).document().toString();
-            assertThat(document).doesNotContain("T20260040", "T20260041", "APP20260042", "Hidden").contains("T20260043", "Shown");
-        }
+        JsonNode document = transformer.transform(request(type), payload).document();
+        String json = OBJECT_MAPPER.writeValueAsString(document);
+
+        assertThat(json).doesNotContain("Ann", "Smith", "Bob", "Cat", "Dee", "Three", "Hidden")
+                .contains("T20260040", "T20260041", "APP20260042", "T20260043", "Shown");
+        List<String> masked = document.findValues("PersonalDetails").stream()
+                .filter(details -> "yes".equals(details.path("IsMasked").asText()))
+                .map(details -> details.path("MaskedName").asText()).toList();
+        assertThat(masked).containsExactlyInAnyOrder("Defendant", "Defendant 1", "Defendant 2", "Applicant", "Defendant");
+        assertThatCode(() -> validator.validate(json, type.schema())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void restrictedRespondentIsListedAsRespondent() {
+        Hearing application = new Hearing("2026-06-09T11:00:00", null, false, false, null, null, null, List.of(),
+                null, "APP20260044", new Party("Eve", "Four", false),
+                List.of(new Party("Hidden", "Respondent", true), new Party("Shown", "Respondent", false)), null);
+
+        String document = transformer.transform(request(CrownListType.DAILY), payload(sitting(TUESDAY, "Court 2", application)))
+                .document().toString();
+
+        assertThat(document).doesNotContain("Hidden").contains("\"Respondent\":[\"Respondent\",\"Shown Respondent\"]");
+    }
+
+    // A restricted defendant on a listed hearing is shown masked, with nothing that names them; the document stays
+    // valid against each list's schema
+    @ParameterizedTest
+    @EnumSource(value = CrownListType.class, mode = EnumSource.Mode.EXCLUDE, names = "ONLINE_PUBLIC")
+    void restrictedDefendantOnAListedHearingIsMasked(CrownListType type) throws IOException {
+        Defendant restricted = new Defendant("Hidden", "Person", true, "Hidden Solicitors LLP",
+                List.of(new Offence("SECRET01", new StatementOfOffence("Secret offence", null), false)));
+        Hearing mixed = new Hearing("2026-06-09T12:00:00", null, false, false, null,
+                new CaseIdentifier("T20260043", null), null,
+                List.of(restricted, defendant("Shown", "Person", false)), null, null, null, null, null);
+
+        JsonNode document = transformer.transform(request(type), payload(sitting(TUESDAY, "Court 2", mixed))).document();
+        String json = OBJECT_MAPPER.writeValueAsString(document);
+
+        assertThat(json).doesNotContain("Hidden", "SECRET01", "Secret offence").contains("T20260043", "Shown");
+        List<JsonNode> masked = document.findValues("PersonalDetails").stream()
+                .filter(details -> "yes".equals(details.path("IsMasked").asText())).toList();
+        assertThat(masked).hasSize(1);
+        assertThat(masked.get(0).path("MaskedName").asText()).isEqualTo("Defendant");
+        assertThat(masked.get(0).at("/Name/CitizenNameSurname").asText()).isEqualTo("Defendant");
+        assertThat(masked.get(0).at("/Name/CitizenNameForename").isMissingNode()).isTrue();
+        assertThatCode(() -> validator.validate(json, type.schema())).doesNotThrowAnyException();
+    }
+
+    @Test
+    void restrictedDefendantOnAWelshListIsMaskedInWelsh() {
+        Hearing mixed = new Hearing("2026-06-09T12:00:00", null, false, false, null,
+                new CaseIdentifier("T20260043", null), null,
+                List.of(defendant("Hidden", "Person", true), defendant("Shown", "Person", false)), null, null, null, null, null);
+        CrownListPayload welsh = new CrownListPayload(1, true, "Leeds Crown Court", "Llys y Goron Leeds",
+                payload(sitting(TUESDAY, "Court 2", mixed)).courtLists());
+
+        String document = transformer.transform(request(CrownListType.FIRM), welsh).document().toString();
+
+        assertThat(document).doesNotContain("Hidden").contains("\"MaskedName\":\"Diffynnydd\"");
+    }
+
+    // The masked defendants of one hearing are numbered in listing order, in the list's language; the numbering
+    // counts only the masked ones and starts again on each hearing
+    @Test
+    void maskedDefendantsOfOneHearingAreNumbered() {
+        Hearing twoMasked = new Hearing("2026-06-09T10:00:00", null, false, false, null,
+                new CaseIdentifier("T20260041", null), null,
+                List.of(defendant("Bob", "One", true), defendant("Shown", "Person", false), defendant("Cat", "Two", true)),
+                null, null, null, null, null);
+        Hearing oneMasked = new Hearing("2026-06-09T12:00:00", null, false, false, null,
+                new CaseIdentifier("T20260043", null), null, List.of(defendant("Fay", "Five", true)), null, null, null, null, null);
+        CrownListPayload english = payload(sitting(TUESDAY, "Court 2", twoMasked, oneMasked));
+        CrownListPayload welsh = new CrownListPayload(1, true, "Leeds Crown Court", "Llys y Goron Leeds", english.courtLists());
+
+        assertThat(maskedNames(transformer.transform(request(CrownListType.DAILY), english).document()))
+                .containsExactly("Defendant 1", "Defendant 2", "Defendant");
+        assertThat(maskedNames(transformer.transform(request(CrownListType.DAILY), welsh).document()))
+                .containsExactly("Diffynnydd 1", "Diffynnydd 2", "Diffynnydd");
+    }
+
+    private static List<String> maskedNames(JsonNode document) {
+        return document.findValues("PersonalDetails").stream()
+                .filter(details -> "yes".equals(details.path("IsMasked").asText()))
+                .map(details -> details.path("MaskedName").asText()).toList();
     }
 
     @Test

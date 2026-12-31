@@ -63,11 +63,15 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     private static final String RESTRICTED_DAY = "2026-07-07";
     private static final String RESTRICTED_WEEK_START = "2026-07-06";
     private static final String RESTRICTED_WEEK_END = "2026-07-12";
-    /** Case, party and offence values that crown-list-payload-restricted.json marks restrictFromCourtList. */
+    /**
+     * Names and offences crown-list-payload-restricted.json restricts (a party marked restrictFromCourtList, or any
+     * party of a hearing marked so): never published.
+     */
     private static final String[] RESTRICTED_VALUES = {
-            "RESTRICTEDCASE01", "Restrictedcase", "Hiddendefendant", "RESTRICTEDOFF01", "RESTRICTEDAPP03", "Applicantrestricted"};
-    /** Values of the same fixture that are not restricted. */
-    private static final String[] OPEN_VALUES = {"OPENCASE02", "Visibledefendant", "OPENOFF02"};
+            "Rhian", "Restrictedcase", "Harry", "Hiddendefendant", "RESTRICTEDOFF01", "Adam", "Applicantrestricted"};
+    /** Values of the same fixture that are published: every hearing is listed, and a restricted defendant masked. */
+    private static final String[] OPEN_VALUES = {
+            "RESTRICTEDCASE01", "OPENCASE02", "RESTRICTEDAPP03", "Visibledefendant", "OPENOFF02", "\"Defendant\""};
 
     @ParameterizedTest
     @CsvSource({
@@ -128,6 +132,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
     @Test
     void rendersTheWarnedListPdfFromListingsWeekCommencingPayload() throws Exception {
         clearTables();
+        clearWireMockRequests(); // so the listing and render requests found below are this publish's own
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "WARN", "2026-06-08", "2026-06-14");
         UUID courtListId = UUID.fromString(parseResponse(response).get("courtListId").asText());
 
@@ -143,7 +148,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
 
     // listing flags restricted data but leaves it in, and the crown templates print everything they are given
     @Test
-    void leavesRestrictedDataOutOfTheCaTHListAndThePdf() throws Exception {
+    void masksRestrictedDataInTheCaTHListAndThePdf() throws Exception {
         clearTables();
         clearWireMockRequests(); // so the render request found below is this publish's own
         ResponseEntity<String> response = post(CROWN_COURT_CENTRE_ID, "FINAL", RESTRICTED_DAY, RESTRICTED_DAY);
@@ -182,7 +187,8 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
         assertThat(header(cathRequest, "x-sensitivity")).isEqualTo("PUBLIC");
         JsonNode document = objectMapper.readTree(body(cathRequest));
         assertThat(document.at("/courtLists/0/courtHouse/courtRoom")).isNotEmpty();
-        assertThat(body(cathRequest)).doesNotContain(RESTRICTED_VALUES).contains("OPENCASE02", "Visibledefendant", "Open offence");
+        assertThat(body(cathRequest)).doesNotContain(RESTRICTED_VALUES)
+                .contains("RESTRICTEDCASE01", "OPENCASE02", "RESTRICTEDAPP03", "Visibledefendant", "Open offence", "\"Defendant\"");
         assertThat(renderPayloadsWith("CrownOnlinePublicCourtList", "OPENCASE02")).hasSize(1)
                 .allSatisfy(payload -> assertThat(payload).doesNotContain(RESTRICTED_VALUES).contains(OPEN_VALUES));
     }
@@ -199,7 +205,7 @@ public class CrownListPublishIntegrationTest extends CourtListIntegrationTestBas
 
     @ParameterizedTest
     @MethodSource("redactedCrownDownloads")
-    void leavesRestrictedDataOutOfTheCrownDownload(String courtListType, String startDate, String endDate,
+    void masksRestrictedDataInTheCrownDownload(String courtListType, String startDate, String endDate,
                                                    String template) throws Exception {
         clearWireMockRequests(); // so the render request found below is this download's own
         HttpHeaders headers = new HttpHeaders();
