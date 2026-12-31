@@ -127,9 +127,11 @@ class CrownListCaTHPublisherTest {
 
     @Test
     void doesNotSendACrownCourtsOnlinePublicListWhenNoneOfItsHearingsCanBePublished() {
-        CrownPublishRequest request = request(CrownListType.ONLINE_PUBLIC, TUESDAY, TUESDAY, null);
+        // the example's hearings are all on 9 June, so none falls on the requested day (a restriction no longer
+        // leaves a hearing out: its parties are masked)
+        CrownPublishRequest request = request(CrownListType.ONLINE_PUBLIC, MONDAY, MONDAY, null);
         when(courtListDataService.getCrownCourtDailyListPayload(any(), anyString(), any(), any(), any(), anyString(), org.mockito.ArgumentMatchers.anyBoolean()))
-                .thenReturn(listingExample.replace("\"restrictFromCourtList\": false", "\"restrictFromCourtList\": true"));
+                .thenReturn(listingExample);
 
         assertThatThrownBy(() -> publisher(new JsonSchemaValidatorService()).publish(request))
                 .isInstanceOf(IllegalStateException.class)

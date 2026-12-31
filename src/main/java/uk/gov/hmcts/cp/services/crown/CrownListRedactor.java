@@ -11,26 +11,26 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.function.UnaryOperator;
-import java.util.stream.Stream;
 
 /**
- * Removes restricted data from listing's crown list payload before it is rendered as a PDF, with the same rules
+ * Masks restricted data in listing's crown list payload before it is rendered as a PDF, with the same rules
  * {@link CrownListTransformer} applies to the CaTH document. Listing flags restricted data with
- * {@code restrictFromCourtList} but does not remove it from this payload, and the crown templates print every
- * hearing, defendant and offence they are given.
+ * {@code restrictFromCourtList} but leaves it in this payload, and the crown templates print every hearing,
+ * defendant and offence they are given.
  *
  * <ul>
- *   <li>A hearing with {@code restrictFromCourtList=true} is removed.</li>
- *   <li>A hearing whose defendants are all restricted is removed; for an application hearing without defendants,
- *   one whose subject (or, without a subject, applicant) is restricted.</li>
- *   <li>Restricted defendants, offences, respondents, applicants and subjects are removed from the hearings that
- *   remain, and so are parties with no name. A party is named by a first name, a last name or an organisation name:
- *   the crown templates print a company defendant's {@code organisationName}, so a company is kept (the CaTH document,
- *   whose schema only takes a person's name, leaves it out).</li>
- *   <li>A sitting, or a court list, left without hearings by the above is removed, so an empty court room does not
- *   point at a restricted case. Ones listing returned without hearings are kept as they are.</li>
+ *   <li>No hearing, sitting or court list is removed: every hearing listing returns is listed.</li>
+ *   <li>A restricted party is masked: it is replaced by one that holds only {@code lastName} = the placeholder for its
+ *   role ({@link MaskedPartyName}: "Defendant", "Applicant", "Respondent" or "Subject", in Welsh on a Welsh list).
+ *   When a hearing has more than one masked defendant they are numbered in listing order ("Defendant 1",
+ *   "Defendant 2"). A masked defendant has no offences. Nothing else of the party is kept: not their name, date of birth, address,
+ *   counsel or charges.</li>
+ *   <li>On a hearing with {@code restrictFromCourtList=true}, every party is masked, restricted or not.</li>
+ *   <li>Restricted offences of the other defendants are removed, and so are parties with no name. A party is named by
+ *   a first name, a last name or an organisation name: the crown templates print a company defendant's
+ *   {@code organisationName}, so a company is kept (the CaTH document, whose schema only takes a person's name,
+ *   leaves it out).</li>
  * </ul>
  *
  * <p>Everything else in the payload is passed on unchanged.
@@ -47,91 +47,92 @@ public final class CrownListRedactor {
     private static final String RESPONDENTS = "respondents";
     private static final String APPLICANT = "applicant";
     private static final String SUBJECT = "subject";
-    private static final List<String> NAME_FIELDS = List.of("firstName", "lastName", "organisationName");
+    private static final String LAST_NAME = "lastName";
+    private static final String IS_WELSH = "isWelsh";
+    private static final List<String> NAME_FIELDS = List.of("firstName", LAST_NAME, "organisationName");
 
     private CrownListRedactor() {
     }
 
-    /** The payload without its restricted data. */
+    /** The payload with its restricted data masked or removed. */
     public static JsonObject redact(JsonObject payload) {
         Objects.requireNonNull(payload, "payload");
-        Counter counter = new Counter();
-        JsonObject redacted = replaceArray(payload, COURT_LISTS, courtLists -> redactCourtLists(courtLists, counter));
-        if (counter.hearingsRemoved > 0) {
-            log.info("Crown list document: {} restricted hearing(s) left out", counter.hearingsRemoved);
+        Counter counter = new Counter(payload.get(IS_WELSH) == JsonValue.TRUE);
+        JsonObject redacted = replaceArray(payload, COURT_LISTS, courtLists -> eachObject(courtLists,
+                courtList -> replaceArray(courtList, SITTINGS, sittings -> eachObject(sittings,
+                        sitting -> replaceArray(sitting, HEARINGS, hearings -> eachObject(hearings,
+                                hearing -> redactHearing(hearing, counter)))))));
+        if (counter.partiesMasked > 0) {
+            log.info("Crown list document: {} restricted party name(s) masked", counter.partiesMasked);
         }
         return redacted;
     }
 
-    private static JsonArray redactCourtLists(JsonArray courtLists, Counter counter) {
+    private static JsonObject redactHearing(JsonObject hearing, Counter counter) {
+        boolean hearingRestricted = isRestricted(hearing);
+        JsonObject redacted = replaceArray(hearing, DEFENDANTS,
+                defendants -> redactDefendants(defendants, hearingRestricted, counter));
+        redacted = replaceArray(redacted, RESPONDENTS,
+                respondents -> redactParties(respondents, MaskedPartyName.RESPONDENT, hearingRestricted, counter));
+        redacted = redactParty(redacted, APPLICANT, MaskedPartyName.APPLICANT, hearingRestricted, counter);
+        return redactParty(redacted, SUBJECT, MaskedPartyName.SUBJECT, hearingRestricted, counter);
+    }
+
+    private static JsonArray redactDefendants(JsonArray defendants, boolean hearingRestricted, Counter counter) {
         JsonArrayBuilder kept = Json.createArrayBuilder();
-        for (JsonObject courtList : objects(courtLists)) {
-            JsonArray sittings = array(courtList, SITTINGS);
-            JsonObject redacted = replaceArray(courtList, SITTINGS, list -> redactSittings(list, counter));
-            if (sittings != null && !sittings.isEmpty() && array(redacted, SITTINGS).isEmpty()) {
-                continue;
+        long toMask = objects(defendants).stream()
+                .filter(defendant -> hearingRestricted || isRestricted(defendant)).count();
+        int number = 0;
+        for (JsonObject defendant : objects(defendants)) {
+            if (hearingRestricted || isRestricted(defendant)) {
+                counter.partiesMasked++;
+                String name = MaskedPartyName.DEFENDANT.text(counter.welsh, ++number, (int) toMask);
+                kept.add(Json.createObjectBuilder().add(LAST_NAME, name).add(OFFENCES, Json.createArrayBuilder()));
+            } else if (isNamed(defendant)) {
+                kept.add(replaceArray(defendant, OFFENCES, CrownListRedactor::withoutRestricted));
             }
-            kept.add(redacted);
         }
         return kept.build();
     }
 
-    private static JsonArray redactSittings(JsonArray sittings, Counter counter) {
+    private static JsonArray redactParties(JsonArray parties, MaskedPartyName role, boolean hearingRestricted,
+                                           Counter counter) {
         JsonArrayBuilder kept = Json.createArrayBuilder();
-        for (JsonObject sitting : objects(sittings)) {
-            JsonArray hearings = array(sitting, HEARINGS);
-            JsonObject redacted = replaceArray(sitting, HEARINGS, list -> redactHearings(list, counter));
-            if (hearings != null && !hearings.isEmpty() && array(redacted, HEARINGS).isEmpty()) {
-                continue;
+        for (JsonValue value : parties) {
+            if (!(value instanceof JsonObject party)) {
+                kept.add(value);
+            } else if (hearingRestricted || isRestricted(party)) {
+                counter.partiesMasked++;
+                kept.add(masked(role, counter.welsh));
+            } else if (isNamed(party)) {
+                kept.add(party);
             }
-            kept.add(redacted);
         }
         return kept.build();
     }
 
-    private static JsonArray redactHearings(JsonArray hearings, Counter counter) {
-        JsonArrayBuilder kept = Json.createArrayBuilder();
-        for (JsonObject hearing : objects(hearings)) {
-            if (isRestricted(hearing) || allPartiesRestricted(hearing)) {
-                counter.hearingsRemoved++;
-                continue;
-            }
-            kept.add(redactParties(hearing));
+    /** The hearing with its single party under {@code key} masked, or left out when it has no name. */
+    private static JsonObject redactParty(JsonObject hearing, String key, MaskedPartyName role,
+                                          boolean hearingRestricted, Counter counter) {
+        JsonObject party = object(hearing, key);
+        if (party == null) {
+            return hearing;
         }
-        return kept.build();
-    }
-
-    /**
-     * Same rule as {@code CrownListTransformer.allPartiesRestricted}: listing it without them would still reveal
-     * the case number, prosecutor and list note of a restricted case. A hearing without parties is kept.
-     */
-    private static boolean allPartiesRestricted(JsonObject hearing) {
-        List<JsonObject> defendants = objects(array(hearing, DEFENDANTS));
-        if (!defendants.isEmpty()) {
-            return defendants.stream().allMatch(CrownListRedactor::isRestricted);
+        if (hearingRestricted || isRestricted(party)) {
+            counter.partiesMasked++;
+            return Json.createObjectBuilder(hearing).add(key, masked(role, counter.welsh)).build();
         }
-        return firstParty(hearing).map(CrownListRedactor::isRestricted).orElse(false);
+        if (!isNamed(party)) {
+            JsonObjectBuilder builder = Json.createObjectBuilder(hearing);
+            builder.remove(key);
+            return builder.build();
+        }
+        return hearing;
     }
 
-    private static Optional<JsonObject> firstParty(JsonObject hearing) {
-        return Stream.of(SUBJECT, APPLICANT).map(key -> object(hearing, key)).filter(Objects::nonNull).findFirst();
-    }
-
-    private static JsonObject redactParties(JsonObject hearing) {
-        JsonObject redacted = replaceArray(hearing, DEFENDANTS, CrownListRedactor::redactDefendants);
-        redacted = replaceArray(redacted, RESPONDENTS, CrownListRedactor::publishableParties);
-        return without(redacted, Stream.of(APPLICANT, SUBJECT)
-                .filter(key -> object(hearing, key) != null && !isPublishable(object(hearing, key)))
-                .toList());
-    }
-
-    private static JsonArray redactDefendants(JsonArray defendants) {
-        JsonArrayBuilder kept = Json.createArrayBuilder();
-        objects(defendants).stream()
-                .filter(CrownListRedactor::isPublishable)
-                .map(defendant -> replaceArray(defendant, OFFENCES, CrownListRedactor::withoutRestricted))
-                .forEach(kept::add);
-        return kept.build();
+    /** Only the placeholder name: nothing else of a restricted party reaches the templates or ONLINE_PUBLIC. */
+    private static JsonObject masked(MaskedPartyName role, boolean welsh) {
+        return Json.createObjectBuilder().add(LAST_NAME, role.text(welsh)).build();
     }
 
     private static JsonArray withoutRestricted(JsonArray values) {
@@ -144,24 +145,8 @@ public final class CrownListRedactor {
         return kept.build();
     }
 
-    private static JsonArray publishableParties(JsonArray parties) {
-        JsonArrayBuilder kept = Json.createArrayBuilder();
-        for (JsonValue value : parties) {
-            if (!(value instanceof JsonObject party) || isPublishable(party)) {
-                kept.add(value);
-            }
-        }
-        return kept.build();
-    }
-
-    /**
-     * As in {@code CrownListTransformer}, a party is left out when it is restricted or has no name; unlike there, an
-     * organisation name counts as a name, because the crown templates print it.
-     */
-    private static boolean isPublishable(JsonObject party) {
-        if (isRestricted(party)) {
-            return false;
-        }
+    /** Unlike in {@code CrownListTransformer}, an organisation name counts as a name: the crown templates print it. */
+    private static boolean isNamed(JsonObject party) {
         boolean named = NAME_FIELDS.stream()
                 .anyMatch(field -> party.get(field) instanceof JsonString name && !name.getString().isBlank());
         if (!named) {
@@ -186,12 +171,12 @@ public final class CrownListRedactor {
         return Json.createObjectBuilder(object).add(key, replacement.apply(array)).build();
     }
 
-    private static JsonObject without(JsonObject object, List<String> keys) {
-        if (keys.isEmpty()) {
-            return object;
+    /** The array with every object in it replaced; values that are not objects are kept as they are. */
+    private static JsonArray eachObject(JsonArray array, UnaryOperator<JsonObject> replacement) {
+        JsonArrayBuilder builder = Json.createArrayBuilder();
+        for (JsonValue value : array) {
+            builder.add(value instanceof JsonObject object ? replacement.apply(object) : value);
         }
-        JsonObjectBuilder builder = Json.createObjectBuilder(object);
-        keys.forEach(builder::remove);
         return builder.build();
     }
 
@@ -208,7 +193,13 @@ public final class CrownListRedactor {
                 : array.stream().filter(JsonObject.class::isInstance).map(JsonObject.class::cast).toList();
     }
 
+    /** What one redaction masked, and the list's language. */
     private static final class Counter {
-        private int hearingsRemoved;
+        private final boolean welsh;
+        private int partiesMasked;
+
+        Counter(boolean welsh) {
+            this.welsh = welsh;
+        }
     }
 }

@@ -74,7 +74,7 @@ public class CrownListCaTHPublisher {
         CrownListTransformer.Result result = transformer.transform(withCleanTelephone(request), payload);
         if (result.hearingsListed() == 0 && result.hearingsInPayload() > 0) {
             throw new IllegalStateException("None of the " + result.hearingsInPayload() + " hearings listing returned"
-                    + " can be published (restricted, outside the requested dates or without a case reference),"
+                    + " can be published (outside the requested dates or without a case reference),"
                     + " so the list was not sent and the published list was left as it was");
         }
 
@@ -107,7 +107,7 @@ public class CrownListCaTHPublisher {
                 onlinePublicTransformer.transform(CrownListRedactor.redact(payload), request.startDate());
         if (result.hearingsListed() == 0 && hearingsInPayload > 0) {
             throw new IllegalStateException("None of the " + hearingsInPayload + " hearings listing returned"
-                    + " can be published (restricted, on another day, without a case or application reference, or in a court"
+                    + " can be published (on another day, without a case or application reference, or in a court"
                     + " room with no readable start time),"
                     + " so the list was not sent and the published list was left as it was");
         }

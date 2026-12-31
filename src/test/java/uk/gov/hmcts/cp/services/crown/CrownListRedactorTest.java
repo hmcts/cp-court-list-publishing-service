@@ -1,6 +1,7 @@
 package uk.gov.hmcts.cp.services.crown;
 
 import jakarta.json.Json;
+import jakarta.json.JsonArray;
 import jakarta.json.JsonObject;
 import jakarta.json.JsonReader;
 import org.junit.jupiter.api.Test;
@@ -11,6 +12,7 @@ import uk.gov.hmcts.cp.models.crown.CrownListPayload;
 
 import java.io.StringReader;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -19,8 +21,10 @@ class CrownListRedactorTest {
 
     private static final String SITTING_DATE = "2026-06-09";
 
+    // No hearing is removed for a restriction: restricted parties, and every party of a restricted hearing, are
+    // masked under their role's placeholder; restricted offences and parties without a name are still removed
     @Test
-    void removesRestrictedHearingsDefendantsOffencesAndParties() {
+    void keepsEveryHearingAndMasksRestrictedParties() {
         JsonObject payload = payload(sitting("Court 2",
                 hearing("T20260040", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false)),
                 hearing("T20260041", "\"publicListNote\":\"note\"", defendant("Bob", "One", true), defendant("Cat", "Two", true)),
@@ -36,8 +40,91 @@ class CrownListRedactorTest {
         String redacted = CrownListRedactor.redact(payload).toString();
 
         assertThat(redacted)
-                .doesNotContain("T20260040", "T20260041", "APP20260042", "Hidden", "SECRET01", "\"note\"")
-                .contains("T20260043", "\"Shown\"", "OPEN01", "APP20260044", "Eve", "Shown\",\"lastName\":\"Respondent");
+                .doesNotContain("Ann", "Smith", "Bob", "Cat", "Dee", "Three", "Hidden", "SECRET01")
+                .contains("T20260040", "T20260041", "APP20260042", "T20260043", "APP20260044", "\"note\"",
+                        "\"Shown\"", "OPEN01", "Eve", "Shown\",\"lastName\":\"Respondent",
+                        "\"applicant\":{\"lastName\":\"Applicant\"}", "{\"lastName\":\"Respondent\"}");
+        assertThat(occurrences(redacted, "{\"lastName\":\"Defendant\",\"offences\":[]}")).as("sole masked defendants").isEqualTo(2);
+        assertThat(redacted).as("two masked defendants on one hearing are numbered")
+                .contains("[{\"lastName\":\"Defendant 1\",\"offences\":[]},{\"lastName\":\"Defendant 2\",\"offences\":[]}]");
+    }
+
+    @Test
+    void masksEveryPartyOfARestrictedApplicationHearing() {
+        JsonObject payload = payload(sitting("Court 2", "{\"startTime\":\"" + SITTING_DATE + "T11:00:00\",\"restrictFromCourtList\":true,"
+                + "\"applicationReference\":\"APP20260045\",\"subject\":" + party("Sam", "Subject", false)
+                + ",\"applicant\":" + party("Ava", "Applies", false)
+                + ",\"respondents\":[" + party("Rob", "Responds", false) + "],\"defendants\":[]}"));
+
+        String redacted = CrownListRedactor.redact(payload).toString();
+
+        assertThat(redacted).doesNotContain("Sam", "Ava", "Rob").contains("APP20260045",
+                "\"subject\":{\"lastName\":\"Subject\"}", "\"applicant\":{\"lastName\":\"Applicant\"}",
+                "\"respondents\":[{\"lastName\":\"Respondent\"}]");
+    }
+
+    // A restricted defendant keeps its place on a listed hearing, but only as the placeholder: none of its other
+    // fields (date of birth, address, counsel, charges) reach the templates or ONLINE_PUBLIC
+    @Test
+    void masksARestrictedDefendantOnAListedHearing() {
+        String restricted = "{\"firstName\":\"Hidden\",\"lastName\":\"Person\",\"restrictFromCourtList\":true,"
+                + "\"dateOfBirth\":\"2010-01-01\",\"address\":{\"address1\":\"Hidden Street\"},"
+                + "\"defenceOrganisation\":\"Hidden Solicitors LLP\","
+                + "\"offences\":[{\"offenceCode\":\"SECRET01\",\"restrictFromCourtList\":false}]}";
+        JsonObject payload = payload(sitting("Court 2", hearing("T20260043", null, restricted, defendant("Shown", "Person", false))));
+
+        JsonObject redacted = CrownListRedactor.redact(payload);
+
+        assertThat(redacted.toString()).doesNotContain("Hidden", "2010-01-01", "SECRET01").contains("T20260043", "Shown");
+        JsonObject hearing = redacted.getJsonArray("courtLists").getJsonObject(0).getJsonArray("sittings")
+                .getJsonObject(0).getJsonArray("hearings").getJsonObject(0);
+        assertThat(hearing.getJsonArray("defendants")).hasSize(2);
+        assertThat(hearing.getJsonArray("defendants").getJsonObject(0))
+                .isEqualTo(parse("{\"lastName\":\"Defendant\",\"offences\":[]}"));
+    }
+
+    @Test
+    void masksARestrictedDefendantInWelshOnAWelshList() {
+        JsonObject payload = parse(payload(sitting("Court 2",
+                hearing("T20260043", null, defendant("Hidden", "Person", true), defendant("Shown", "Person", false))))
+                .toString().replace("\"isWelsh\":false", "\"isWelsh\":true"));
+
+        String redacted = CrownListRedactor.redact(payload).toString();
+
+        assertThat(redacted).doesNotContain("Hidden").contains("{\"lastName\":\"Diffynnydd\",\"offences\":[]}");
+    }
+
+    // The masked defendants of one hearing are numbered in listing order, so they can be told apart; the
+    // numbering counts only the masked ones and starts again on each hearing
+    @Test
+    void keepsAHearingWhoseDefendantsAreAllRestrictedAndNumbersThem() {
+        JsonObject payload = payload(sitting("Court 2",
+                hearing("T20260041", null, defendant("Bob", "One", true), defendant("Shown", "Person", false),
+                        defendant("Cat", "Two", true)),
+                hearing("T20260042", "\"restrictFromCourtList\":true", defendant("Dan", "Three", false),
+                        defendant("Eli", "Four", false)),
+                hearing("T20260043", null, defendant("Fay", "Five", true))));
+
+        JsonObject redacted = CrownListRedactor.redact(payload);
+
+        assertThat(redacted.toString()).doesNotContain("Bob", "Cat", "Dan", "Eli", "Fay")
+                .contains("T20260041", "T20260042", "T20260043", "Shown");
+        JsonArray hearings = redacted.getJsonArray("courtLists").getJsonObject(0).getJsonArray("sittings")
+                .getJsonObject(0).getJsonArray("hearings");
+        assertThat(lastNames(hearings.getJsonObject(0))).containsExactly("Defendant 1", "Person", "Defendant 2");
+        assertThat(lastNames(hearings.getJsonObject(1))).containsExactly("Defendant 1", "Defendant 2");
+        assertThat(lastNames(hearings.getJsonObject(2))).as("a sole masked defendant").containsExactly("Defendant");
+    }
+
+    @Test
+    void numbersMaskedDefendantsInWelshOnAWelshList() {
+        JsonObject payload = parse(payload(sitting("Court 2",
+                hearing("T20260041", null, defendant("Bob", "One", true), defendant("Cat", "Two", true))))
+                .toString().replace("\"isWelsh\":false", "\"isWelsh\":true"));
+
+        String redacted = CrownListRedactor.redact(payload).toString();
+
+        assertThat(redacted).contains("\"Diffynnydd 1\"", "\"Diffynnydd 2\"");
     }
 
     @Test
@@ -60,7 +147,7 @@ class CrownListRedactorTest {
     }
 
     @Test
-    void removesASittingAndACourtListLeftWithoutHearings() {
+    void keepsASittingAndACourtListWhoseHearingsAreAllRestricted() {
         JsonObject payload = payload(
                 sitting("Court 1", hearing("T1", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false))),
                 sitting("Court 2", hearing("T2", null, defendant("Bob", "Brown", false))));
@@ -68,12 +155,8 @@ class CrownListRedactorTest {
         JsonObject redacted = CrownListRedactor.redact(payload);
 
         assertThat(redacted.getJsonArray("courtLists")).hasSize(1);
-        assertThat(redacted.getJsonArray("courtLists").getJsonObject(0).getJsonArray("sittings")).hasSize(1);
-        assertThat(redacted.toString()).doesNotContain("Court 1").contains("Court 2");
-
-        JsonObject allRestricted = payload(
-                sitting("Court 1", hearing("T1", "\"restrictFromCourtList\":true", defendant("Ann", "Smith", false))));
-        assertThat(CrownListRedactor.redact(allRestricted).getJsonArray("courtLists")).isEmpty();
+        assertThat(redacted.getJsonArray("courtLists").getJsonObject(0).getJsonArray("sittings")).hasSize(2);
+        assertThat(redacted.toString()).doesNotContain("Ann", "Smith").contains("Court 1", "T1", "Court 2", "Bob");
     }
 
     @Test
@@ -136,6 +219,15 @@ class CrownListRedactorTest {
     }
 
     // ---- payload builders ------------------------------------------------------------------------------------
+
+    private static List<String> lastNames(JsonObject hearing) {
+        return hearing.getJsonArray("defendants").getValuesAs(JsonObject.class).stream()
+                .map(defendant -> defendant.getString("lastName")).toList();
+    }
+
+    private static int occurrences(String text, String part) {
+        return text.split(java.util.regex.Pattern.quote(part), -1).length - 1;
+    }
 
     private static JsonObject payload(String... sittings) {
         return parse("{\"documentType\":\"FINAL\",\"isWelsh\":false,\"courtLists\":[{\"crestCourtSite\":"

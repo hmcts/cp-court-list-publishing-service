@@ -83,7 +83,7 @@ class CrownListPdfGeneratorTest {
     }
 
     @Test
-    void rendersThePdfWithoutRestrictedData() throws IOException {
+    void rendersThePdfWithRestrictedPartiesMasked() throws IOException {
         when(courtListDataService.getCrownCourtDailyListPayload(any(), anyString(), any(), any(), any(), any(), eq(false)))
                 .thenReturn("{\"courtLists\":[{\"sittings\":[{\"courtRoomName\":\"Court 1\",\"hearings\":["
                         + "{\"restrictFromCourtList\":true,\"caseIdentifier\":{\"caseReference\":\"RESTRICTED01\"},\"defendants\":[]},"
@@ -96,7 +96,8 @@ class CrownListPdfGeneratorTest {
 
         ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
         verify(documentGeneratorClient).generatePdf(payload.capture(), eq("CrownDailyList"));
-        assertThat(payload.getValue().toString()).doesNotContain("RESTRICTED01", "Hidden").contains("OPEN01", "Shown");
+        assertThat(payload.getValue().toString()).doesNotContain("Hidden").contains("RESTRICTED01", "OPEN01", "Shown")
+                .contains("{\"lastName\":\"Defendant\",\"offences\":[]}");
     }
 
     @Test

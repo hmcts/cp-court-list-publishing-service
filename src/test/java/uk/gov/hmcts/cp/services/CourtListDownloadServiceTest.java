@@ -342,7 +342,7 @@ class CourtListDownloadServiceTest {
 
     @ParameterizedTest
     @EnumSource(value = CourtListType.class, names = {"DRAFT", "FINAL", "ONLINE_PUBLIC", "FIRM", "WARN"})
-    void generateCrownCourtPdfLeavesOutRestrictedData(CourtListType type) throws IOException {
+    void generateCrownCourtPdfMasksRestrictedData(CourtListType type) throws IOException {
         stubCrownPayload(type, null, RESTRICTED_PAYLOAD);
         when(documentGeneratorClient.generatePdf(any(JsonObject.class), anyString())).thenReturn(PDF_BYTES);
 
@@ -350,7 +350,8 @@ class CourtListDownloadServiceTest {
 
         ArgumentCaptor<JsonObject> payload = ArgumentCaptor.forClass(JsonObject.class);
         verify(documentGeneratorClient).generatePdf(payload.capture(), anyString());
-        assertThat(payload.getValue().toString()).doesNotContain("RESTRICTED01", "Hidden").contains("OPEN01", "Shown");
+        assertThat(payload.getValue().toString()).doesNotContain("Hidden").contains("RESTRICTED01", "OPEN01", "Shown")
+                .contains("{\"lastName\":\"Defendant\",\"offences\":[]}");
     }
 
     // listing's alphabetical payload has its own restricted handling, so it is rendered as listing returns it

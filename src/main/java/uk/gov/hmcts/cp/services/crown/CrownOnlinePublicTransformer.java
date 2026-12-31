@@ -44,8 +44,8 @@ import java.util.TreeMap;
 /**
  * Builds the CaTH online public list ({@code MAGISTRATES_PUBLIC_LIST}, {@code online-public-court-list-schema.json})
  * of a Crown Court from listing's daily list payload, the payload the list's PDF is rendered from. The payload must
- * already have been through {@link CrownListRedactor}: restricted hearings, parties and offences, and parties with no
- * name, are not looked at again here.
+ * already have been through {@link CrownListRedactor}: restricted parties are already masked and restricted offences
+ * and parties with no name removed, so they are not looked at again here.
  *
  * <ul>
  *   <li>Only the sittings on the list's day are used.</li>

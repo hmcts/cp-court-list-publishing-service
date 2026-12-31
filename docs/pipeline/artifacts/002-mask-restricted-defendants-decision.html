@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<!-- claude-artifact: created=2026-12-30 project=cp-court-list-publishing-service kind=report version=4 -->
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Decision 002 — Mask restricted defendants on Crown court lists instead of leaving them out</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0e16; --panel:#101723; --panel-2:#16202f; --edge:#243246;
+    --txt:#a9b8cc; --txt-hi:#eef4fc; --muted:#647489;
+    --blue:#5b9dff; --teal:#3fd9c9; --green:#4cd98a; --amber:#ffc24d; --red:#ff6573; --vio:#a78bff;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:radial-gradient(1000px 480px at 85% -10%,rgba(91,157,255,.07),transparent),var(--bg);
+    color:var(--txt);font-family:'Source Sans 3',system-ui,sans-serif;font-size:15px;line-height:1.65}
+  .wrap{max-width:920px;margin:0 auto;padding:42px 24px 110px}
+  .mono{font-family:'JetBrains Mono',monospace}
+
+  header{margin-bottom:30px}
+  .adrno{font:700 12px 'JetBrains Mono',monospace;letter-spacing:2px;color:var(--blue)}
+  h1{color:var(--txt-hi);font-size:clamp(24px,4vw,36px);font-weight:700;margin:10px 0;letter-spacing:-.4px}
+  .status{display:inline-flex;align-items:center;gap:8px;padding:6px 13px;border-radius:999px;font:600 12px 'JetBrains Mono',monospace;
+    letter-spacing:1px;text-transform:uppercase;background:rgba(76,217,138,.12);color:var(--green);border:1px solid var(--green)}
+  .status .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+  .status.proposed{background:rgba(255,194,77,.12);color:var(--amber);border-color:var(--amber)}
+  .status.proposed .dot{background:var(--amber)}
+
+  h2{color:var(--txt-hi);font-size:16px;font-weight:700;text-transform:uppercase;letter-spacing:1.5px;
+    margin:34px 0 14px;padding-bottom:8px;border-bottom:1px solid var(--edge)}
+  h2 .ix{color:var(--blue);font-family:'JetBrains Mono',monospace;margin-right:8px}
+  h3{color:var(--txt-hi);font-size:15px;font-weight:700;margin:22px 0 8px}
+  p{margin-bottom:12px}
+  ul.plain{margin:0 0 12px 20px} ul.plain li{margin-bottom:6px}
+  strong{color:var(--txt-hi)}
+  code{font-family:'JetBrains Mono',monospace;font-size:13px;background:var(--panel-2);color:var(--teal);padding:2px 6px;border-radius:5px}
+
+  /* options comparison matrix (HERO COMPONENT A) */
+  .matrix{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;margin-top:6px;
+    border:1px solid var(--edge);border-radius:12px;overflow:hidden}
+  .matrix th,.matrix td{padding:13px 16px;text-align:left;border-bottom:1px solid var(--edge);vertical-align:top}
+  .matrix thead th{background:var(--panel-2);color:var(--muted);font:600 11px 'JetBrains Mono',monospace;
+    letter-spacing:1.5px;text-transform:uppercase}
+  .matrix tbody tr:last-child td{border-bottom:none}
+  .matrix td:first-child{font-weight:600;color:var(--txt-hi)}
+  .opt-win{background:rgba(76,217,138,.07)}
+  .opt-win td:first-child{box-shadow:inset 3px 0 var(--green)}
+  .pill{font:600 11px 'JetBrains Mono',monospace;padding:3px 9px;border-radius:20px;border:1px solid currentColor;white-space:nowrap}
+  .pill.y{color:var(--green)} .pill.n{color:var(--red)} .pill.m{color:var(--amber)}
+
+  /* pros/cons split */
+  .pc{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:6px}
+  .pc .box{border:1px solid var(--edge);border-radius:10px;padding:14px 16px;background:var(--panel)}
+  .pc .pros{border-top:2px solid var(--green)} .pc .cons{border-top:2px solid var(--red)}
+  .pc h4{font:700 12px 'JetBrains Mono',monospace;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
+  .pc .pros h4{color:var(--green)} .pc .cons h4{color:var(--red)}
+  .pc ul{list-style:none;font-size:14px}
+  .pc li{padding:5px 0 5px 20px;position:relative}
+  .pc .pros li::before{content:"+";position:absolute;left:0;color:var(--green);font-weight:700}
+  .pc .cons li::before{content:"−";position:absolute;left:0;color:var(--red);font-weight:700}
+
+  /* decision verdict banner */
+  .verdict{margin-top:8px;border:1px solid var(--green);background:linear-gradient(180deg,rgba(76,217,138,.1),rgba(76,217,138,.03));
+    border-radius:12px;padding:18px 22px}
+  .verdict .h{color:var(--green);font:700 13px 'JetBrains Mono',monospace;letter-spacing:1.5px;text-transform:uppercase;margin-bottom:6px}
+  .verdict .h::before{content:"✓ DECISION · "}
+  .verdict b{color:var(--txt-hi)}
+  .verdict.proposed{border-color:var(--amber);background:linear-gradient(180deg,rgba(255,194,77,.1),rgba(255,194,77,.03))}
+  .verdict.proposed .h{color:var(--amber)}
+  .verdict.proposed .h::before{content:"RECOMMENDATION · "}
+  .verdict ol{margin:8px 0 0 20px} .verdict li{margin-bottom:6px}
+
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--edge);color:var(--muted);
+    font:500 12px 'JetBrains Mono',monospace;letter-spacing:1px}
+  @media (max-width:700px){.pc{grid-template-columns:1fr}.matrix{font-size:13px}.matrix th,.matrix td{padding:10px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="adrno">DECISION 002 · cp-court-list-publishing-service · base team/cct-1981 @ 39887db</div>
+    <h1>Mask restricted defendants on Crown court lists instead of leaving them out</h1>
+    <span class="status"><span class="dot"></span>Accepted · revised 2026-12-31 to option D+ · Welsh placeholders to confirm</span>
+  </header>
+
+  <section>
+    <h2><span class="ix">1.</span> Context</h2>
+    <p>A defendant who is under 18 on the hearing date does not appear on the published Crown <strong>FIRM</strong> list PDF. This was seen on ste02. The request is to show such a defendant as <strong>"Defendant"</strong> instead of leaving them out.</p>
+    <p>This is how the code works today, not a defect:</p>
+    <ul class="plain">
+      <li><strong>Listing restricts youths automatically.</strong> <code>Hearing.emitYouthCourtListRestrictions</code> raises <code>CourtListRestricted</code> for every defendant, application subject and respondent under 18 on the hearing date. For a week commencing hearing it uses the week commencing date. This came with LPT-2177 and was corrected by LPT-2604.</li>
+      <li><strong>The flag does not say why.</strong> Listing sets <code>restrictFromCourtList=true</code> both for this automatic youth restriction and for a restriction a user adds by hand. The crown payload's <code>Defendant</code> has no <code>isYouth</code> or date of birth field.</li>
+      <li><strong>The publishing service leaves restricted data out.</strong> It drops restricted defendants, offences and parties, and parties without a name. It drops the <strong>whole hearing</strong> when all its parties are restricted, because the case number, prosecutor and list note would still identify the case.</li>
+    </ul>
+    <p>The same rules are applied in two places, and each feeds more than one output:</p>
+    <table class="matrix">
+      <thead><tr><th>Class</th><th>Outputs it feeds</th></tr></thead>
+      <tbody>
+        <tr><td><code>CrownListTransformer</code></td><td>The CaTH PDDA document for FINAL and DRAFT (daily list), FIRM and WARN (advance list)</td></tr>
+        <tr><td><code>CrownListRedactor</code></td><td>The crown list PDF (<code>CrownListPdfGenerator</code>), the CaTH ONLINE_PUBLIC list (<code>CrownOnlinePublicTransformer</code>, LPT-2749) and the crown court list download (<code>CourtListDownloadService</code>)</td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:14px">Two things already support masking:</p>
+    <ul class="plain">
+      <li><strong>CaTH schemas.</strong> Every crown PDDA schema requires <code>PersonalDetails.IsMasked</code> (yes or no) and allows <code>MaskedName</code>. The transformer always writes <code>IsMasked: "no"</code> today.</li>
+      <li><strong>XHIBIT.</strong> Listing's XHIBIT mapper (<code>CourtServicesMapper</code>) already keeps a restricted defendant. It writes <code>******</code> as the name and sets <code>IsMasked=YES</code>.</li>
+    </ul>
+    <p>CaTH schemas also require <code>CaseNumber</code> on every hearing. A hearing cannot be published without one, except with a placeholder value.</p>
+  </section>
+
+  <section>
+    <h2><span class="ix">2.</span> Question 1: what happens to a hearing whose defendants are all restricted?</h2>
+    <p>This is the main decision. A masked name alone does not hide <em>which case</em> a youth is in.</p>
+    <table class="matrix">
+      <thead><tr><th>Option</th><th>Youth not identified indirectly</th><th>Hearing on the list</th><th>CaTH schema</th><th>Change</th></tr></thead>
+      <tbody>
+        <tr><td>A · Keep leaving out (today)</td><td><span class="pill y">Yes</span></td><td><span class="pill n">No</span></td><td><span class="pill y">Fits</span></td><td><span class="pill y">None</span></td></tr>
+        <tr class="opt-win"><td>B · Mask the name; still drop a hearing whose parties are all restricted</td><td><span class="pill y">Yes</span></td><td><span class="pill m">Only with another party</span></td><td><span class="pill y">Fits (IsMasked)</span></td><td><span class="pill y">Small</span></td></tr>
+        <tr><td>C · Mask the name; publish the hearing with case number, list note and prosecutor reference hidden</td><td><span class="pill m">Mostly (court room and time still shown)</span></td><td><span class="pill y">Yes</span></td><td><span class="pill m">Placeholder needed for CaseNumber</span></td><td><span class="pill m">Medium</span></td></tr>
+        <tr><td>D · Mask the name only; publish everything else</td><td><span class="pill n">No: case number and charges identify the case</span></td><td><span class="pill y">Yes</span></td><td><span class="pill y">Fits</span></td><td><span class="pill y">Small</span></td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:12px">With B, a hearing that has another, unrestricted defendant gains a "Defendant" entry next to them. That hearing's case number is already published today. With A, B or C, a hearing whose only defendant is a youth stays off the list. That includes the ste02 case if the youth is the only defendant.</p>
+  </section>
+
+  <section>
+    <h2><span class="ix">3.</span> Other questions to settle</h2>
+    <h3>Q2 · Mask every restricted defendant, or only youths?</h3>
+    <table class="matrix">
+      <thead><tr><th>Option</th><th>Effect</th><th>Repos</th></tr></thead>
+      <tbody>
+        <tr><td>Every restriction</td><td>A defendant restricted by hand also appears as "Defendant", for example to protect a victim. That person's presence on the list becomes visible.</td><td><span class="pill y">Publishing only</span></td></tr>
+        <tr><td>Youth only</td><td>The publishing service needs to know why a defendant is restricted. Listing would add a reason, or <code>isYouth</code>, to the crown payload. This is a contract change in both repos.</td><td><span class="pill m">Listing and publishing</span></td></tr>
+      </tbody>
+    </table>
+    <h3>Q3 · Show a masked defendant's charges?</h3>
+    <p>Offences carry their own <code>restrictFromCourtList</code> flag. Is that flag enough, or should a masked defendant's charges be hidden too? Charges together with a case number can identify a youth.</p>
+    <h3>Q4 · Which outputs?</h3>
+    <p>Choose from the CaTH daily, firm and advance lists, the crown PDF, ONLINE_PUBLIC and the download. <code>CrownListRedactor</code> is shared by the PDF, ONLINE_PUBLIC and the download. Masking only the FIRM PDF means passing the list type into the redactor. Masking everywhere changes all three outputs together.</p>
+    <h3>Q5 · Placeholder text</h3>
+    <p>Choose the English text ("Defendant" as asked, or XHIBIT's <code>******</code>) and the text for the Welsh templates.</p>
+  </section>
+
+  <section>
+    <h2><span class="ix">4.</span> Trade-offs of option B</h2>
+    <div class="pc">
+      <div class="box pros"><h4>Pros</h4><ul>
+        <li>Meets the request wherever it can be done without identifying a youth</li>
+        <li>Uses the schema's own <code>IsMasked</code> / <code>MaskedName</code>, as XHIBIT does</li>
+        <li>Keeps the existing rule for hearings whose parties are all restricted, and the reasoning in the code</li>
+        <li>Publishing service only, if Q2 is "every restriction"</li>
+      </ul></div>
+      <div class="box cons"><h4>Cons</h4><ul>
+        <li>A hearing whose only defendant is a youth still does not appear, which may be the ste02 case</li>
+        <li>Shows that a hearing has a restricted defendant</li>
+        <li>The PDF, CaTH and ONLINE_PUBLIC must all change together, or their content will differ</li>
+      </ul></div>
+    </div>
+  </section>
+
+  <section>
+    <h2><span class="ix">5.</span> Implementation outline, once decided</h2>
+    <ul class="plain">
+      <li><code>CrownListTransformer.defendants</code>: write a restricted defendant with <code>Name.CitizenNameSurname</code> set to the placeholder, <code>IsMasked: "yes"</code> and <code>MaskedName</code>. Keep the URN rule and drop counsel, as Q3 decides. Keep <code>allPartiesRestricted</code> for option B.</li>
+      <li><code>CrownListRedactor</code>: replace the restricted party's name fields with the placeholder (Welsh for Welsh templates) instead of removing the party. Keep the hearing-level and empty-sitting rules.</li>
+      <li>If Q2 is "youth only": add the reason or <code>isYouth</code> to listing's crown payload, then read it in both classes.</li>
+      <li>Tests: unit tests for both classes, CaTH schema validation of a masked defendant for daily, firm and advance lists, PDF payload tests, and ONLINE_PUBLIC tests.</li>
+      <li>Estimate: about one day in this repo. Add listing work if Q2 is "youth only".</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="ix">6.</span> Decision (revised 2026-12-31)</h2>
+    <div class="verdict"><div class="h">No hearing is left out; restricted parties are masked</div>
+      On 2026-12-30 option B was accepted. On 2026-12-31 it was revised: <b>no hearing is removed for a restriction</b>. Only restricted parties' names are replaced.
+      <ol>
+        <li><b>Hearings:</b> every hearing listing returns is published, including a hearing marked <code>restrictFromCourtList</code> and a hearing whose parties are all restricted. On a restricted hearing, <b>every</b> party is masked.</li>
+        <li><b>Placeholders by role:</b> "Defendant", "Applicant", "Subject" and "Respondent". The Welsh texts "Diffynnydd", "Ceisydd", "Gwrthrych" and "Atebydd" are still to be confirmed.</li>
+        <li><b>Numbering:</b> when a hearing has more than one masked defendant, they are numbered in listing order ("Defendant 1", "Defendant 2"; Welsh "Diffynnydd 1"). A sole masked defendant stays "Defendant". Respondents are not numbered, by decision.</li>
+        <li><b>Charges:</b> restricted offences are still removed, and a masked defendant has no charges or counsel.</li>
+        <li><b>Outputs:</b> all of them, through <code>CrownListTransformer</code> (CaTH daily, firm and advance lists) and <code>CrownListRedactor</code> (PDF, ONLINE_PUBLIC and download).</li>
+        <li><b>Scope:</b> every restriction, not only youths. The change is in the publishing service only.</li>
+      </ol>
+      <p style="margin-top:10px"><b>Risk accepted with this revision:</b> a hearing whose only party is restricted, for example a youth who is the sole defendant, is now published with its case number, time, court room and list note. Only the name is masked. Section 2 rated this "not identified indirectly: No" (option D). It should be confirmed with legal before release.</p>
+      Implementation plan: <code>003-mask-restricted-defendants-plan.html</code> (v4).</div>
+  </section>
+
+  <footer>DECISION 002 · ACCEPTED 2026-12-30 · REVISED 2026-12-31 · V3 · cp-court-list-publishing-service (team/cct-1981) + cpp-context-listing · no personal data recorded</footer>
+</div>
+</body>
+</html>
